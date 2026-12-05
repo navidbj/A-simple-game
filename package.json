@@ -6,10 +6,11 @@
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
+    "build:exe": "npm run build && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-exe.ps1",
     "preview": "vite preview",
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/game/simulation.test.ts src/game/particles.test.ts src/game/features.test.ts"
+    "test": "tsx --test src/game/simulation.test.ts src/game/particles.test.ts src/game/features.test.ts src/game/audio.test.ts src/game/renderer.test.ts"
   },
   "dependencies": {
     "react": "^19.0.1",

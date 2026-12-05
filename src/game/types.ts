@@ -150,6 +150,38 @@ export interface TroopGroup {
   isNaval: boolean;
 }
 
+export interface RoadSkirmishSide {
+  owner: Exclude<FactionId, -1>;
+  fromId: number;
+  toId: number;
+  count: number;
+  exactCount: number;
+  initialCount: number;
+  attackMultiplier: number;
+  isElite: boolean;
+  hitFlashTimer: number;
+}
+
+export interface RoadSkirmish {
+  id: number;
+  nodeA: number;
+  nodeB: number;
+  progressAB: number;
+  startX: number;
+  startY: number;
+  viaX: number;
+  viaY: number;
+  targetX: number;
+  targetY: number;
+  x: number;
+  y: number;
+  facingLeftA: boolean;
+  elapsed: number;
+  sparkTimer: number;
+  sideA: RoadSkirmishSide;
+  sideB: RoadSkirmishSide;
+}
+
 export interface FloatingText {
   active: boolean;
   x: number;
@@ -192,6 +224,9 @@ export interface SimEvent {
     | 'power'
     | 'reinforce'
     | 'clash'
+    | 'skirmish_start'
+    | 'skirmish_casualty'
+    | 'skirmish_end'
     | 'capture'
     | 'tower_block'
     | 'supply_set'
@@ -264,6 +299,8 @@ export interface GameSimulation {
   territories: Territory[];
   troops: TroopGroup[];
   nextTroopId: number;
+  skirmishes: RoadSkirmish[];
+  nextSkirmishId: number;
   aiTimer: number;
   outcome: GameOutcome;
   stats: MatchStats;

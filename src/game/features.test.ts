@@ -491,5 +491,90 @@ test('Ambient ship sea lanes have explicit waypoints and stay strictly in deep d
   }
 });
 
+test('Mid-Road Skirmish engages opposing land troops proportionally by army size and resumes survivors', () => {
+  const sim = createInitialMatch(99123, 'normal', 'continent');
+  const home = sim.territories.find((t) => t.owner === 0)!;
+  const enemyId = home.neighbors.find((nId) => !home.bridgeNeighbors.includes(nId)) ?? home.neighbors[0];
+  const enemy = sim.territories[enemyId];
+  enemy.owner = 1;
+  home.military = 100;
+  enemy.military = 60;
+  sim.troops = [];
+  sim.skirmishes = [];
+  sim.aiTimer = -999;
+
+  // Dispatch opposing armies: 50 Red vs 30 Blue
+  dispatchTroops(sim, home.id, enemy.id, 0.5, 0);
+  dispatchTroops(sim, enemy.id, home.id, 0.5, 1);
+  assert.equal(sim.troops.length, 2);
+
+  let skirmishStarted = false;
+  let sawCasualty = false;
+  let skirmishEnded = false;
+  let skirmishDuration = 0;
+
+  for (let i = 0; i < 200; i++) {
+    const events = stepSimulation(sim, 0.05, false, 1.0);
+    if (events.some((e) => e.type === 'skirmish_start')) skirmishStarted = true;
+    if (events.some((e) => e.type === 'skirmish_casualty')) sawCasualty = true;
+    if (sim.skirmishes.length > 0) {
+      skirmishDuration += 0.05;
+      assert.equal(computeBattleIntensity(sim), 2, 'Active player skirmish must keep battle intensity at 2');
+    }
+    if (events.some((e) => e.type === 'skirmish_end')) {
+      skirmishEnded = true;
+      break;
+    }
+  }
+
+  assert.equal(skirmishStarted, true, 'Opposing armies must enter a mid-road skirmish');
+  assert.equal(sawCasualty, true, 'Mid-road skirmish must emit gradual casualty events');
+  assert.equal(skirmishEnded, true, 'Mid-road skirmish must resolve cleanly');
+  assert.ok(skirmishDuration >= 2.0 && skirmishDuration <= 6.0, `Expected proportional 2-6s duration for 50v30, got ${skirmishDuration.toFixed(2)}s`);
+  assert.equal(sim.troops.length, 1, 'Victorious survivors must resume marching toward target');
+  assert.equal(sim.troops[0].owner, 0, 'Larger Red force should win the skirmish');
+  assert.ok(sim.troops[0].count >= 15 && sim.troops[0].count <= 25, `Expected ~20 survivors, got ${sim.troops[0].count}`);
+});
+
+test('Mid-Road Skirmish absorbs reinforcements and protects last-army player from premature defeat', () => {
+  const sim = createInitialMatch(54321, 'normal', 'continent');
+  const home = sim.territories.find((t) => t.owner === 0)!;
+  const enemy = sim.territories[home.neighbors[0]];
+  // Make player own only home, then clear ownership after dispatch to test in-flight skirmish survival
+  for (const t of sim.territories) {
+    if (t.owner === 0 && t.id !== home.id) t.owner = 2;
+  }
+  enemy.owner = 1;
+  home.military = 80;
+  enemy.military = 100;
+  sim.troops = [];
+  sim.skirmishes = [];
+  sim.aiTimer = -999;
+
+  dispatchTroops(sim, home.id, enemy.id, 0.25, 0); // 20 Red
+  dispatchTroops(sim, enemy.id, home.id, 0.5, 1);  // 50 Blue
+
+  for (let i = 0; i < 60 && sim.skirmishes.length === 0; i++) {
+    stepSimulation(sim, 0.05, false, 1.0);
+  }
+  assert.equal(sim.skirmishes.length, 1);
+
+  // Send 40 Red reinforcements mid-battle while skirmish is active
+  home.military = 80;
+  dispatchTroops(sim, home.id, enemy.id, 0.5, 0);
+  // Even if player loses home castle temporarily, active skirmish prevents premature defeat
+  home.owner = 2;
+  assert.equal(sim.outcome, 'none');
+
+  for (let i = 0; i < 120 && sim.troops.length > 0; i++) {
+    stepSimulation(sim, 0.05, false, 1.0);
+  }
+  assert.equal(sim.skirmishes.length, 1);
+  const redSide =
+    sim.skirmishes[0].sideA.owner === 0 ? sim.skirmishes[0].sideA : sim.skirmishes[0].sideB;
+  assert.ok(redSide.initialCount >= 55, `Expected reinforcement merge into initialCount >= 55, got ${redSide.initialCount}`);
+});
+
+
 
 

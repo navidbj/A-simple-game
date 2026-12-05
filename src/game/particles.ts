@@ -431,6 +431,15 @@ export class ParticleSystem {
             Boolean(ev.isElite)
           );
         }
+      } else if (ev.type === 'skirmish_start') {
+        this.spawnRing('impact', ev.x, ev.y, '#fbbf24', 8, 28, 0.32, 2);
+        this.spawnRadialBurst(ev.x, ev.y - 2, '#fef08a', 12, 85, 'spark', '#f59e0b');
+        this.spawnRadialBurst(ev.x, ev.y + 4, '#d8cba8', 6, 48, 'dust', '#94a3b8');
+      } else if (ev.type === 'skirmish_casualty') {
+        this.spawnRadialBurst(ev.x, ev.y - 2, '#fde047', 4, 62, 'spark', '#dc2626');
+      } else if (ev.type === 'skirmish_end') {
+        this.spawnRing('dispatch', ev.x, ev.y, glowColor, 8, 28, 0.3, 2);
+        this.spawnRadialBurst(ev.x, ev.y - 2, '#fbbf24', 10, 76, 'glint', glowColor);
       } else if (ev.type === 'clash') {
         this.spawnClashEffect(
           ev.x,
@@ -525,6 +534,25 @@ export class ParticleSystem {
           p.drag = 0.9;
           p.groundY = tr.y + 12;
         }
+      }
+    }
+
+    // 1b. Ongoing mid-road skirmish sparks & battle dust
+    for (const sk of sim.skirmishes) {
+      if (this.rand() < 0.72) {
+        const p = this.allocParticle();
+        p.kind = this.rand() > 0.35 ? 'spark' : 'dust';
+        p.x = sk.x + (this.rand() - 0.5) * 16;
+        p.y = sk.y + (this.rand() - 0.5) * 14;
+        p.vx = (this.rand() - 0.5) * 65;
+        p.vy = -22 - this.rand() * 35;
+        p.maxLife = p.kind === 'spark' ? 0.24 + this.rand() * 0.14 : 0.32 + this.rand() * 0.2;
+        p.size = p.kind === 'spark' ? 2 : 3;
+        p.color = p.kind === 'spark' ? '#fef08a' : '#d8cba8';
+        p.secondaryColor = p.kind === 'spark' ? '#f97316' : '#94a3b8';
+        p.gravity = p.kind === 'spark' ? 110 : -8;
+        p.drag = 0.92;
+        p.groundY = sk.y + 12;
       }
     }
 

@@ -21,6 +21,8 @@ import type {
   HudSnapshot,
   MapPreset,
   PowerType,
+  RoadSkirmish,
+  RoadSkirmishSide,
   SimEvent,
   Territory,
 } from './types';
@@ -39,6 +41,8 @@ export function createInitialMatch(
     territories,
     troops: [],
     nextTroopId: 1,
+    skirmishes: [],
+    nextSkirmishId: 1,
     aiTimer: 0,
     outcome: 'none',
     stats: {
@@ -101,6 +105,12 @@ export function recordTimelapseSnapshot(sim: GameSimulation, force = false): voi
 export function computeBattleIntensity(sim: GameSimulation): 0 | 1 | 2 {
   if (sim.powers.blitzTimer > 0) return 2;
 
+  for (const sk of sim.skirmishes) {
+    if (sk.sideA.owner === 0 || sk.sideB.owner === 0) {
+      return 2;
+    }
+  }
+
   let enemyAttackingPlayer = false;
   for (const tr of sim.troops) {
     if (tr.owner !== 0 && sim.territories[tr.toId]?.owner === 0) {
@@ -108,8 +118,8 @@ export function computeBattleIntensity(sim: GameSimulation): 0 | 1 | 2 {
       break;
     }
   }
-  if (enemyAttackingPlayer || sim.troops.length >= 6) return 2;
-  if (sim.troops.length >= 2) return 1;
+  if (enemyAttackingPlayer || sim.troops.length >= 6 || sim.skirmishes.length >= 2) return 2;
+  if (sim.troops.length >= 2 || sim.skirmishes.length >= 1) return 1;
   return 0;
 }
 
@@ -964,6 +974,271 @@ export function evaluateAI(sim: GameSimulation, events: SimEvent[], demoMode = f
   }
 }
 
+function mergeTroopIntoSide(
+  side: RoadSkirmishSide,
+  tr: GameSimulation['troops'][number]
+): void {
+  const totalCount = side.exactCount + tr.count;
+  if (totalCount > 0) {
+    side.attackMultiplier =
+      (side.attackMultiplier * side.exactCount + tr.attackMultiplier * tr.count) / totalCount;
+  }
+  side.exactCount = totalCount;
+  side.count = Math.ceil(totalCount);
+  side.initialCount += tr.count;
+  if (tr.isElite) side.isElite = true;
+}
+
+function createRoadSkirmish(
+  sim: GameSimulation,
+  a: GameSimulation['troops'][number],
+  b: GameSimulation['troops'][number],
+  events: SimEvent[]
+): RoadSkirmish {
+  const nodeA = Math.min(a.fromId, a.toId);
+  const nodeB = Math.max(a.fromId, a.toId);
+  const troopAB = a.fromId === nodeA ? a : b;
+  const troopBA = troopAB === a ? b : a;
+  const terrA = sim.territories[nodeA];
+  const terrB = sim.territories[nodeB];
+  const crossing = terrA?.borderCrossings[nodeB] ?? {
+    x: troopAB.viaX,
+    y: troopAB.viaY,
+  };
+  const startX = terrA?.x ?? troopAB.startX;
+  const startY = terrA?.y ?? troopAB.startY;
+  const targetX = terrB?.x ?? troopAB.targetX;
+  const targetY = terrB?.y ?? troopAB.targetY;
+  const progressAB = Math.max(
+    0.08,
+    Math.min(0.92, (troopAB.progress + (1 - troopBA.progress)) * 0.5)
+  );
+  const [x, y] = evalRoutePoint(
+    progressAB,
+    startX,
+    startY,
+    crossing.x,
+    crossing.y,
+    targetX,
+    targetY
+  );
+  const [xPrev] = evalRoutePoint(
+    Math.max(0, progressAB - 0.02),
+    startX,
+    startY,
+    crossing.x,
+    crossing.y,
+    targetX,
+    targetY
+  );
+  const [xNext] = evalRoutePoint(
+    Math.min(1, progressAB + 0.02),
+    startX,
+    startY,
+    crossing.x,
+    crossing.y,
+    targetX,
+    targetY
+  );
+
+  const skirmish: RoadSkirmish = {
+    id: sim.nextSkirmishId++,
+    nodeA,
+    nodeB,
+    progressAB,
+    startX,
+    startY,
+    viaX: crossing.x,
+    viaY: crossing.y,
+    targetX,
+    targetY,
+    x,
+    y,
+    facingLeftA: xNext < xPrev,
+    elapsed: 0,
+    sparkTimer: 0,
+    sideA: {
+      owner: troopAB.owner,
+      fromId: troopAB.fromId,
+      toId: troopAB.toId,
+      count: Math.ceil(troopAB.count),
+      exactCount: troopAB.count,
+      initialCount: troopAB.count,
+      attackMultiplier: troopAB.attackMultiplier,
+      isElite: troopAB.isElite,
+      hitFlashTimer: 0,
+    },
+    sideB: {
+      owner: troopBA.owner,
+      fromId: troopBA.fromId,
+      toId: troopBA.toId,
+      count: Math.ceil(troopBA.count),
+      exactCount: troopBA.count,
+      initialCount: troopBA.count,
+      attackMultiplier: troopBA.attackMultiplier,
+      isElite: troopBA.isElite,
+      hitFlashTimer: 0,
+    },
+  };
+
+  events.push({
+    type: 'skirmish_start',
+    x,
+    y,
+    owner: troopAB.owner,
+    previousOwner: troopBA.owner,
+    amount: Math.round(troopAB.count + troopBA.count),
+  });
+  return skirmish;
+}
+
+function stepRoadSkirmishes(sim: GameSimulation, dt: number, events: SimEvent[]): void {
+  // 1. Absorb marching land troops into active skirmishes or pair opposing waves
+  for (let i = sim.troops.length - 1; i >= 0; i--) {
+    const tr = sim.troops[i];
+    if (tr.isNaval) continue;
+    const nodeA = Math.min(tr.fromId, tr.toId);
+    const nodeB = Math.max(tr.fromId, tr.toId);
+    const pAB = tr.fromId === nodeA ? tr.progress : 1 - tr.progress;
+
+    const existing = sim.skirmishes.find(
+      (s) =>
+        s.nodeA === nodeA &&
+        s.nodeB === nodeB &&
+        ((tr.fromId === nodeA && pAB >= s.progressAB - 0.04) ||
+          (tr.fromId === nodeB && pAB <= s.progressAB + 0.04))
+    );
+    if (existing) {
+      if (tr.owner === existing.sideA.owner) {
+        mergeTroopIntoSide(existing.sideA, tr);
+        sim.troops.splice(i, 1);
+        continue;
+      }
+      if (tr.owner === existing.sideB.owner) {
+        mergeTroopIntoSide(existing.sideB, tr);
+        sim.troops.splice(i, 1);
+        continue;
+      }
+    }
+  }
+
+  for (let i = sim.troops.length - 1; i >= 0; i--) {
+    const a = sim.troops[i];
+    if (!a || a.isNaval) continue;
+    for (let j = i - 1; j >= 0; j--) {
+      const b = sim.troops[j];
+      if (!b || b.isNaval) continue;
+      if (a.fromId === b.toId && a.toId === b.fromId && a.owner !== b.owner) {
+        if (a.progress + b.progress >= 0.98) {
+          const sk = createRoadSkirmish(sim, a, b, events);
+          sim.skirmishes.push(sk);
+          sim.troops.splice(i, 1);
+          sim.troops.splice(j, 1);
+          i = Math.min(i, sim.troops.length);
+          break;
+        }
+      }
+    }
+  }
+
+  // 2. Advance active mid-road skirmishes with army-size-scaled combat duration
+  for (let i = sim.skirmishes.length - 1; i >= 0; i--) {
+    const sk = sim.skirmishes[i];
+    sk.elapsed += dt;
+    sk.sparkTimer += dt;
+    if (sk.sideA.hitFlashTimer > 0) sk.sideA.hitFlashTimer = Math.max(0, sk.sideA.hitFlashTimer - dt);
+    if (sk.sideB.hitFlashTimer > 0) sk.sideB.hitFlashTimer = Math.max(0, sk.sideB.hitFlashTimer - dt);
+
+    const minSide = Math.max(1, Math.min(sk.sideA.exactCount, sk.sideB.exactCount));
+    const baseKillRate = 2.2 + Math.sqrt(minSide) * 1.15;
+
+    const prevA = sk.sideA.count;
+    const prevB = sk.sideB.count;
+
+    sk.sideB.exactCount = Math.max(
+      0,
+      sk.sideB.exactCount - baseKillRate * sk.sideA.attackMultiplier * dt
+    );
+    sk.sideA.exactCount = Math.max(
+      0,
+      sk.sideA.exactCount - baseKillRate * sk.sideB.attackMultiplier * dt
+    );
+
+    const nextA = Math.ceil(sk.sideA.exactCount);
+    const nextB = Math.ceil(sk.sideB.exactCount);
+    sk.sideA.count = nextA;
+    sk.sideB.count = nextB;
+
+    if (nextA < prevA) {
+      sk.sideA.hitFlashTimer = 0.08;
+      events.push({
+        type: 'skirmish_casualty',
+        x: sk.x,
+        y: sk.y,
+        owner: sk.sideA.owner,
+        amount: prevA - nextA,
+        isElite: sk.sideA.isElite,
+        fromX: sk.facingLeftA ? 1 : -1,
+      });
+    }
+    if (nextB < prevB) {
+      sk.sideB.hitFlashTimer = 0.08;
+      events.push({
+        type: 'skirmish_casualty',
+        x: sk.x,
+        y: sk.y,
+        owner: sk.sideB.owner,
+        amount: prevB - nextB,
+        isElite: sk.sideB.isElite,
+        fromX: sk.facingLeftA ? -1 : 1,
+      });
+    }
+
+    if (sk.sparkTimer >= 0.35 && nextA > 0 && nextB > 0) {
+      sk.sparkTimer -= 0.35;
+    }
+
+    if (nextA <= 0 || nextB <= 0) {
+      const survivor = nextA > 0 ? sk.sideA : nextB > 0 ? sk.sideB : null;
+      if (survivor) {
+        const isSideA = survivor === sk.sideA;
+        sim.troops.push({
+          id: sim.nextTroopId++,
+          fromId: survivor.fromId,
+          toId: survivor.toId,
+          startX: isSideA ? sk.startX : sk.targetX,
+          startY: isSideA ? sk.startY : sk.targetY,
+          viaX: sk.viaX,
+          viaY: sk.viaY,
+          targetX: isSideA ? sk.targetX : sk.startX,
+          targetY: isSideA ? sk.targetY : sk.startY,
+          x: sk.x,
+          y: sk.y,
+          facingLeft: isSideA ? sk.facingLeftA : !sk.facingLeftA,
+          progress: isSideA ? sk.progressAB : 1 - sk.progressAB,
+          speed: ECONOMY.TROOP_SPEED,
+          count: survivor.count,
+          owner: survivor.owner,
+          attackMultiplier: survivor.attackMultiplier,
+          isElite: survivor.isElite,
+          isNaval: false,
+        });
+        if (survivor.owner === 0) {
+          sim.stats.battlesWon += 1;
+        }
+      }
+      events.push({
+        type: 'skirmish_end',
+        x: sk.x,
+        y: sk.y,
+        owner: survivor ? survivor.owner : sk.sideA.owner,
+        amount: survivor ? survivor.count : 0,
+      });
+      sim.skirmishes.splice(i, 1);
+    }
+  }
+}
+
 export function checkGameOutcome(sim: GameSimulation): GameOutcome {
   let playerOwned = 0;
   const total = sim.territories.length;
@@ -971,7 +1246,9 @@ export function checkGameOutcome(sim: GameSimulation): GameOutcome {
     if (t.owner === 0) playerOwned++;
   }
   if (playerOwned === total) return 'victory';
-  const playerTroopsInFlight = sim.troops.some((tr) => tr.owner === 0);
+  const playerTroopsInFlight =
+    sim.troops.some((tr) => tr.owner === 0) ||
+    sim.skirmishes.some((sk) => sk.sideA.owner === 0 || sk.sideB.owner === 0);
   if (playerOwned === 0 && !playerTroopsInFlight) return 'defeat';
   return 'none';
 }
@@ -997,6 +1274,12 @@ export function computeFactionPowers(sim: GameSimulation): FactionPowerEntry[] {
   for (const tr of sim.troops) {
     const entry = map.get(tr.owner);
     if (entry) entry.totalMilitary += Math.floor(tr.count);
+  }
+  for (const sk of sim.skirmishes) {
+    const eA = map.get(sk.sideA.owner);
+    if (eA) eA.totalMilitary += Math.floor(sk.sideA.count);
+    const eB = map.get(sk.sideB.owner);
+    if (eB) eB.totalMilitary += Math.floor(sk.sideB.count);
   }
   return Array.from(map.values());
 }
@@ -1266,6 +1549,9 @@ export function stepSimulation(
     }
   }
 
+  // 2b. Mid-Road Skirmishes: opposing land armies clash & fight proportionally on the border road
+  stepRoadSkirmishes(sim, dt, events);
+
   // 3. AI Decision Cadence
   sim.aiTimer += dt;
   const interval = demoMode ? 1.6 : diff.aiInterval;
@@ -1323,6 +1609,10 @@ export function buildHudSnapshot(
     if (tr.owner === 0) {
       playerMilitary += Math.floor(tr.count);
     }
+  }
+  for (const sk of sim.skirmishes) {
+    if (sk.sideA.owner === 0) playerMilitary += Math.floor(sk.sideA.count);
+    if (sk.sideB.owner === 0) playerMilitary += Math.floor(sk.sideB.count);
   }
 
   let selectedTerritory: HudSnapshot['selectedTerritory'] = null;

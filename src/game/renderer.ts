@@ -11,12 +11,25 @@ import { PixelSpriteAtlas } from './pixelSprites';
 import { canDispatchTo, getBuildingLevel, getTerritoryRates, previewAttackOutcome } from './simulation';
 import type {
   DragAimState,
+  FactionId,
   FloatingText,
   GameSimulation,
   MusicSyncState,
+  RoadSkirmish,
   SimEvent,
   Territory,
 } from './types';
+
+interface FallenSoldier {
+  active: boolean;
+  owner: Exclude<FactionId, -1>;
+  isElite: boolean;
+  facingLeft: boolean;
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
+}
 
 export function advanceMarchClock(
   prevTime: number,
@@ -149,6 +162,8 @@ export class GameRenderer {
   private vfx: ParticleSystem;
   private texts: FloatingText[];
   private textCursor = 0;
+  private fallenSoldiers: FallenSoldier[];
+  private fallenCursor = 0;
   private marchAnimTime = 0;
   private oceanSparkles: Array<{ x: number; y: number; phase: number }> = [];
   private animatedWindmills: Array<{ x: number; y: number; phase: number }> = [];
@@ -212,12 +227,43 @@ export class GameRenderer {
       text: '',
       color: '#ffffff',
     }));
+
+    this.fallenSoldiers = Array.from({ length: 48 }, () => ({
+      active: false,
+      owner: 0,
+      isElite: false,
+      facingLeft: false,
+      x: 0,
+      y: 0,
+      life: 0,
+      maxLife: 2.6,
+    }));
   }
 
   public clearEffects() {
     this.vfx.clear();
     this.marchAnimTime = 0;
     for (const t of this.texts) t.active = false;
+    for (const f of this.fallenSoldiers) f.active = false;
+  }
+
+  private spawnFallenSoldier(
+    x: number,
+    y: number,
+    owner: Exclude<FactionId, -1>,
+    facingLeft: boolean,
+    isElite: boolean
+  ) {
+    const f = this.fallenSoldiers[this.fallenCursor];
+    this.fallenCursor = (this.fallenCursor + 1) % this.fallenSoldiers.length;
+    f.active = true;
+    f.owner = owner;
+    f.isElite = isElite;
+    f.facingLeft = facingLeft;
+    f.x = x + (Math.random() - 0.5) * 18;
+    f.y = y + (Math.random() - 0.5) * 14;
+    f.life = 0;
+    f.maxLife = 2.6;
   }
 
   public spawnFloatingText(x: number, y: number, text: string, color: string) {
@@ -276,6 +322,21 @@ export class GameRenderer {
           ev.capturedByPlayer ? 'قلعه فتح شد!' : 'سقوط قلعه',
           ev.capturedByPlayer ? '#fde047' : '#fda4af'
         );
+      } else if (ev.type === 'skirmish_casualty' && ev.owner >= 0) {
+        const owner = ev.owner as Exclude<FactionId, -1>;
+        const facingLeft = (ev.fromX ?? 0) < 0;
+        const dirOffset = facingLeft ? 10 : -10;
+        this.spawnFallenSoldier(
+          ev.x + dirOffset,
+          ev.y,
+          owner,
+          facingLeft,
+          Boolean(ev.isElite)
+        );
+      } else if (ev.type === 'skirmish_end') {
+        if (ev.amount && ev.amount > 0 && ev.owner === 0) {
+          this.spawnFloatingText(ev.x, ev.y - 16, `+${ev.amount} پیشروی`, '#86efac');
+        }
       } else if (ev.type === 'reinforce' && ev.owner === 0 && ev.amount) {
         this.spawnFloatingText(ev.x, ev.y, `+${Math.round(ev.amount)}`, '#86efac');
       }
@@ -303,6 +364,14 @@ export class GameRenderer {
       }
       f.y += f.vy * dt;
       f.vy *= 0.97;
+    }
+
+    for (const f of this.fallenSoldiers) {
+      if (!f.active) continue;
+      f.life += dt;
+      if (f.life >= f.maxLife) {
+        f.active = false;
+      }
     }
   }
 
@@ -1328,6 +1397,9 @@ export class GameRenderer {
       );
     }
 
+    // 6b. Render 6-frame gradual Death -> Fallen soldier bodies on border roads
+    this.drawFallenSoldiers(ctx);
+
     // 7. Render Animated Marching Pixel-Art Soldier Squads & Naval Warships (sorted top-to-bottom)
     const troopCount = sim.troops.length;
     if (troopCount > 0) {
@@ -1348,6 +1420,11 @@ export class GameRenderer {
         }
       }
       this.sortedTroops.length = 0;
+    }
+
+    // 7b. Render Active Mid-Road Skirmishes (6-frame swordplay duels & clash plates)
+    for (const sk of sim.skirmishes) {
+      this.drawRoadSkirmish(ctx, sk);
     }
 
     // 8. Live Drag-to-Attack Pixel Trajectory Arrow
@@ -2408,8 +2485,8 @@ export class GameRenderer {
 
     const cx = Math.round(tr.x);
     const cy = Math.round(tr.y);
-    const animSpeed = blitzBoost ? 16 : 9;
-    const frameIdx = Math.floor(this.marchAnimTime * animSpeed + tr.id * 1.7) % 2;
+    const animSpeed = blitzBoost ? 18 : 11;
+    const frameIdx = Math.floor(this.marchAnimTime * animSpeed + tr.id * 1.7) % 4;
     const beatStepLift =
       musicSync.active && musicSync.bassEnergy > 0.28 && musicSync.beatPulse > 0.56 ? -1 : 0;
 
@@ -2452,24 +2529,16 @@ export class GameRenderer {
       ctx.fillRect(cx + trailDir * 14, cy + 8, 8, 2);
     }
 
-    // Draw each animated pixel warrior in formation (pre-flipped sprites avoid save/scale/restore per unit)
+    // Draw each animated 4-frame walk pixel warrior in formation (pre-flipped sprites avoid save/scale/restore per unit)
     for (const unit of offsets) {
-      const useA = (frameIdx + unit.phase) % 2 === 0;
+      const walkIdx = (frameIdx + unit.phase) % 4;
       const spr = unit.elite
         ? tr.facingLeft
-          ? useA
-            ? sprites.eliteALeft
-            : sprites.eliteBLeft
-          : useA
-            ? sprites.eliteA
-            : sprites.eliteB
+          ? sprites.eliteWalkLeft[walkIdx]
+          : sprites.eliteWalk[walkIdx]
         : tr.facingLeft
-          ? useA
-            ? sprites.soldierALeft
-            : sprites.soldierBLeft
-          : useA
-            ? sprites.soldierA
-            : sprites.soldierB;
+          ? sprites.soldierWalkLeft[walkIdx]
+          : sprites.soldierWalk[walkIdx];
 
       const scale = 1.65;
       const dw = Math.round(spr.width * scale);
@@ -2493,6 +2562,130 @@ export class GameRenderer {
       faction.color
     );
     ctx.drawImage(badgeCanvas, cx - Math.round(badgeCanvas.width * 0.5), cy - 28);
+  }
+
+  /** Renders 6-frame gradual death collapse & lingering fallen soldiers on border roads */
+  private drawFallenSoldiers(ctx: CanvasRenderingContext2D) {
+    const scale = 1.65;
+    for (const f of this.fallenSoldiers) {
+      if (!f.active) continue;
+      const sprites = this.atlas.getFaction(f.owner);
+      const collapseProgress = Math.min(1, f.life / 0.85);
+      const deathIdx = Math.min(5, Math.floor(collapseProgress * 6));
+      const spr = f.isElite
+        ? f.facingLeft
+          ? sprites.eliteDeathLeft[deathIdx]
+          : sprites.eliteDeath[deathIdx]
+        : f.facingLeft
+          ? sprites.soldierDeathLeft[deathIdx]
+          : sprites.soldierDeath[deathIdx];
+
+      const fadeProgress = f.life > 1.7 ? (f.life - 1.7) / (f.maxLife - 1.7) : 0;
+      const alpha = Math.max(0, 1 - fadeProgress) * 0.92;
+      const dw = Math.round(spr.width * scale);
+      const dh = Math.round(spr.height * scale);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(spr, Math.round(f.x - dw * 0.5), Math.round(f.y - dh * 0.5), dw, dh);
+      ctx.restore();
+    }
+  }
+
+  /** Renders two opposing pixel-art squads locked in a 6-frame attack duel on the border road */
+  private drawRoadSkirmish(ctx: CanvasRenderingContext2D, sk: RoadSkirmish) {
+    const cx = Math.round(sk.x);
+    const cy = Math.round(sk.y);
+    const dirA = sk.facingLeftA ? -1 : 1;
+    const scale = 1.65;
+
+    const drawSide = (
+      side: RoadSkirmish['sideA'],
+      facingLeft: boolean,
+      sideDir: number
+    ) => {
+      const sprites = this.atlas.getFaction(side.owner);
+      const hasCaptain = side.count >= 28 || side.isElite;
+      const visCount = Math.min(4, Math.max(1, Math.ceil(side.count / 10)));
+      const slots = [
+        { ox: -13 * sideDir, oy: -4, elite: hasCaptain, phase: 0 },
+        { ox: -13 * sideDir, oy: 7, elite: false, phase: 2 },
+        { ox: -25 * sideDir, oy: -2, elite: false, phase: 4 },
+        { ox: -24 * sideDir, oy: 9, elite: false, phase: 1 },
+      ];
+
+      for (let i = 0; i < visCount; i++) {
+        const slot = slots[i];
+        const atkFloat = (this.marchAnimTime * 9.5 + slot.phase + sk.id * 0.7) % 6;
+        const atkIdx = Math.floor(atkFloat);
+        const isHit = i === 0 && side.hitFlashTimer > 0;
+        const spr = isHit
+          ? slot.elite
+            ? facingLeft
+              ? sprites.eliteFlashLeft
+              : sprites.eliteFlash
+            : facingLeft
+              ? sprites.soldierFlashLeft
+              : sprites.soldierFlash
+          : slot.elite
+            ? facingLeft
+              ? sprites.eliteAtkLeft[atkIdx]
+              : sprites.eliteAtk[atkIdx]
+            : facingLeft
+              ? sprites.soldierAtkLeft[atkIdx]
+              : sprites.soldierAtk[atkIdx];
+
+        const lunge = atkIdx === 3 ? sideDir * 3 : atkIdx === 2 ? sideDir * 1.5 : 0;
+        const ux = Math.round(cx + slot.ox + lunge);
+        const uy = Math.round(cy + slot.oy);
+        const dw = Math.round(spr.width * scale);
+        const dh = Math.round(spr.height * scale);
+
+        ctx.fillStyle = 'rgba(9, 13, 22, 0.52)';
+        ctx.fillRect(ux - 6, uy + Math.round(dh * 0.34), 12, 3);
+        ctx.drawImage(spr, ux - Math.round(dw * 0.5), uy - Math.round(dh * 0.55), dw, dh);
+      }
+    };
+
+    drawSide(sk.sideA, sk.facingLeftA, dirA);
+    drawSide(sk.sideB, !sk.facingLeftA, -dirA);
+
+    // Compact 16-bit skirmish clash plate with tug-of-war bar
+    const countA = Math.max(0, Math.floor(sk.sideA.count));
+    const countB = Math.max(0, Math.floor(sk.sideB.count));
+    const total = Math.max(1, countA + countB);
+    const fA = FACTIONS[sk.sideA.owner];
+    const fB = FACTIONS[sk.sideB.owner];
+    const pw = 56;
+    const ph = 18;
+    const px = cx - Math.round(pw * 0.5);
+    const py = cy - 34;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(11, 16, 26, 0.92)';
+    ctx.fillRect(px, py, pw, ph);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(px, py, pw, ph);
+
+    ctx.font = 'bold 10px "Vazirmatn", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = fA.borderGlow;
+    ctx.fillText(String(countA), cx - 15, py + 6.5);
+    ctx.fillStyle = '#fde047';
+    ctx.fillText('⚔', cx, py + 7);
+    ctx.fillStyle = fB.borderGlow;
+    ctx.fillText(String(countB), cx + 15, py + 6.5);
+
+    const barW = pw - 8;
+    const barX = px + 4;
+    const barY = py + 12;
+    ctx.fillStyle = fB.color;
+    ctx.fillRect(barX, barY, barW, 3);
+    ctx.fillStyle = fA.color;
+    ctx.fillRect(barX, barY, Math.round(barW * (countA / total)), 3);
+    ctx.restore();
   }
 
   /** Renders an animated 16-bit pixel-art medieval warship for Naval Raids */

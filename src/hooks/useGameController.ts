@@ -212,7 +212,7 @@ export function useGameController() {
         soundEngine.playCapture(Boolean(ev.capturedByPlayer));
       } else if (ev.type === 'tower_block' && ev.owner === 0) {
         soundEngine.playTowerBlock();
-      } else if (ev.type === 'clash' && !playedClash) {
+      } else if ((ev.type === 'clash' || ev.type === 'skirmish_start') && !playedClash) {
         soundEngine.playClash();
         playedClash = true;
       } else if (ev.type === 'build' && ev.owner === 0) {
