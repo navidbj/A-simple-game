@@ -13,10 +13,13 @@
     "test": "tsx --test src/game/simulation.test.ts src/game/particles.test.ts src/game/features.test.ts src/game/audio.test.ts src/game/renderer.test.ts"
   },
   "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/core": "^9.1.1",
     "react": "^19.0.1",
     "react-dom": "^19.0.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.1.1",
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
