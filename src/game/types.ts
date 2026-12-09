@@ -12,6 +12,8 @@ export type Difficulty = 'normal' | 'hard' | 'master';
 
 export type MapPreset = 'continent' | 'archipelago' | 'strait' | 'middle_east';
 
+export type GameMode = 'classic' | 'king_of_the_hill';
+
 export type GamePhase = 'title' | 'playing' | 'paused' | 'gameover';
 
 export type GameOutcome = 'none' | 'victory' | 'defeat';
@@ -115,6 +117,7 @@ export interface Territory {
   hasPort: boolean;
   buildingLevels: Record<BuildingType, BuildingLevel>;
   isCoastal: boolean;
+  isSacredCitadel: boolean;
   coastPoint: { x: number; y: number } | null;
   neighbors: number[];
   bridgeNeighbors: number[];
@@ -294,9 +297,13 @@ export interface DragAimState {
 export interface GameSimulation {
   seed: number;
   preset: MapPreset;
+  mode: GameMode;
   difficulty: Difficulty;
   map: MapGridData;
   territories: Territory[];
+  sacredCitadelId: number | null;
+  kingHoldTimes: number[];
+  kothWinnerId: Exclude<FactionId, -1> | null;
   troops: TroopGroup[];
   nextTroopId: number;
   skirmishes: RoadSkirmish[];
@@ -317,7 +324,7 @@ export interface FactionPowerEntry {
   name: string;
   color: string;
   territories: number;
-  totalMilitary: number;
+  totalMilitary: number | null;
 }
 
 export interface MusicSyncState {
@@ -335,6 +342,13 @@ export interface HudSnapshot {
   outcome: GameOutcome;
   difficulty: Difficulty;
   mapPreset: MapPreset;
+  mode: GameMode;
+  globalVision: boolean;
+  sacredCitadelId: number | null;
+  sacredHolderId: FactionId;
+  kingHoldTimes: number[];
+  kothTargetSeconds: number;
+  kothWinnerId: Exclude<FactionId, -1> | null;
   sendRatio: number;
   selectedId: number | null;
   selectedTerritory: {
@@ -342,6 +356,8 @@ export interface HudSnapshot {
     name: string;
     biome: BiomeType;
     owner: FactionId;
+    isScouted: boolean;
+    isSacredCitadel: boolean;
     manpower: number;
     maxManpower: number;
     military: number;

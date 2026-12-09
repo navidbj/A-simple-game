@@ -496,7 +496,12 @@ export class ParticleSystem {
    * Emits subtle ambient micro-particles for moving squads (marching boot dust)
    * and living pixel buildings (Mine gold glints, Forge smoke & embers, Barracks sparks, Tower glints).
    */
-  public emitAmbient(sim: GameSimulation, dt: number, isTitleBackdrop: boolean) {
+  public emitAmbient(
+    sim: GameSimulation,
+    dt: number,
+    isTitleBackdrop: boolean,
+    visibleIds?: Set<number>
+  ) {
     this.ambientAccum += dt;
     if (this.ambientAccum < 0.085) return;
     this.ambientAccum = 0;
@@ -504,6 +509,9 @@ export class ParticleSystem {
     // 1. Real marching dust puffs (land) OR crisp cyan sea-foam wakes (naval warships)
     const blitzActive = sim.powers.blitzTimer > 0;
     for (const tr of sim.troops) {
+      if (visibleIds && tr.owner !== 0 && !visibleIds.has(tr.fromId) && !visibleIds.has(tr.toId)) {
+        continue;
+      }
       if (this.rand() < (tr.isNaval ? 0.65 : 0.48)) {
         const p = this.allocParticle();
         const trailDir = tr.facingLeft ? 1 : -1;
@@ -539,6 +547,15 @@ export class ParticleSystem {
 
     // 1b. Ongoing mid-road skirmish sparks & battle dust
     for (const sk of sim.skirmishes) {
+      if (
+        visibleIds &&
+        sk.sideA.owner !== 0 &&
+        sk.sideB.owner !== 0 &&
+        !visibleIds.has(sk.nodeA) &&
+        !visibleIds.has(sk.nodeB)
+      ) {
+        continue;
+      }
       if (this.rand() < 0.72) {
         const p = this.allocParticle();
         p.kind = this.rand() > 0.35 ? 'spark' : 'dust';
@@ -560,6 +577,7 @@ export class ParticleSystem {
 
     // 2. Subtle ambient life around constructed pixel buildings (intensifies on Lv.2 & Lv.3)
     for (const t of sim.territories) {
+      if (visibleIds && !visibleIds.has(t.id)) continue;
       const mineLvl = Math.max(t.buildingLevels?.mine ?? 0, t.hasMine ? 1 : 0);
       if (mineLvl > 0 && this.rand() < 0.12 + mineLvl * 0.08) {
         const p = this.allocParticle();

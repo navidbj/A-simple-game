@@ -1,6 +1,7 @@
 import {
   BIOMES,
   BUILDINGS,
+  ECONOMY,
   FACTIONS,
   NEUTRAL_STYLE,
   WORLD_HEIGHT,
@@ -8,7 +9,13 @@ import {
 } from './constants';
 import { ParticleSystem } from './particles';
 import { PixelSpriteAtlas } from './pixelSprites';
-import { canDispatchTo, getBuildingLevel, getTerritoryRates, previewAttackOutcome } from './simulation';
+import {
+  canDispatchTo,
+  computePlayerVision,
+  getBuildingLevel,
+  getTerritoryRates,
+  previewAttackOutcome,
+} from './simulation';
 import type {
   DragAimState,
   FactionId,
@@ -141,11 +148,16 @@ export class GameRenderer {
   private viewportBackdropCanvas: HTMLCanvasElement;
   private viewportBackdropCtx: CanvasRenderingContext2D;
   private cachedBackdropKey = '';
+  private fogCanvas: HTMLCanvasElement;
+  private fogCtx: CanvasRenderingContext2D;
+  private fogImageData: ImageData | null = null;
+  private cachedFogKey = '';
   private bgImageData: ImageData;
   private cachedMapSeed: number | null = null;
   private cachedCellsRef: Int16Array | null = null;
   private cachedTerritoriesRef: Territory[] | null = null;
   private cachedOwners: number[] = [];
+  private cachedFogVisibilityKey = '';
   private dirtyTerritoryMask = new Uint8Array(64);
   private sortedTerritories: Territory[] = [];
   private sortedTroops: GameSimulation['troops'] = [];
@@ -214,6 +226,10 @@ export class GameRenderer {
     this.viewportBackdropCtx = this.viewportBackdropCanvas.getContext('2d')!;
     this.viewportBackdropCtx.imageSmoothingEnabled = false;
 
+    this.fogCanvas = document.createElement('canvas');
+    this.fogCtx = this.fogCanvas.getContext('2d')!;
+    this.fogCtx.imageSmoothingEnabled = false;
+
     this.atlas = new PixelSpriteAtlas();
     this.vfx = new ParticleSystem();
 
@@ -279,10 +295,32 @@ export class GameRenderer {
     f.color = color;
   }
 
-  public consumeEvents(events: SimEvent[]) {
-    this.vfx.consumeEvents(events);
+  private filterVisibleEvents(events: SimEvent[], sim?: GameSimulation): SimEvent[] {
+    if (!sim || sim.mode !== 'classic') return events;
+    const visible = computePlayerVision(sim);
+    if (visible.size === sim.territories.length) return events;
 
-    for (const ev of events) {
+    return events.filter((ev) => {
+      if (
+        ev.type === 'victory' ||
+        ev.type === 'defeat' ||
+        ev.type === 'supply_set' ||
+        ev.type === 'supply_clear'
+      ) {
+        return true;
+      }
+      if (ev.owner === 0 || ev.previousOwner === 0) return true;
+      if (ev.territoryId !== undefined && visible.has(ev.territoryId)) return true;
+      if (ev.targetId !== undefined && visible.has(ev.targetId)) return true;
+      return false;
+    });
+  }
+
+  public consumeEvents(events: SimEvent[], sim?: GameSimulation) {
+    const visibleEvents = this.filterVisibleEvents(events, sim);
+    this.vfx.consumeEvents(visibleEvents);
+
+    for (const ev of visibleEvents) {
       if (ev.type === 'build' && ev.building) {
         const lvl = ev.buildingLevel ?? 1;
         const tierName = BUILDINGS[ev.building].levelNames[Math.max(0, Math.min(2, lvl - 1))];
@@ -351,7 +389,9 @@ export class GameRenderer {
   ) {
     this.marchAnimTime = advanceMarchClock(this.marchAnimTime, dt, troopSpeedScale);
     if (sim) {
-      this.vfx.emitAmbient(sim, dt, isTitleBackdrop);
+      const visibleIds =
+        !isTitleBackdrop && sim.mode === 'classic' ? computePlayerVision(sim) : undefined;
+      this.vfx.emitAmbient(sim, dt, isTitleBackdrop, visibleIds);
     }
     this.vfx.update(dt);
 
@@ -376,7 +416,7 @@ export class GameRenderer {
   }
 
   /** Re-renders the 16-bit pixel-art ocean, 2.5D hillshaded continent, rivers, biome props, sea chart, and roads */
-  public rebuildTerrainBuffer(sim: GameSimulation) {
+  public rebuildTerrainBuffer(sim: GameSimulation, visibleIds: Set<number> | null = null) {
     const { map, territories } = sim;
     const { width, height, step, cols, rows, cells, elevation, riverMask, oceanFeatures, props, preset } = map;
     if (this.bgImageData.width !== width || this.bgImageData.height !== height) {
@@ -384,6 +424,12 @@ export class GameRenderer {
     }
     const data = this.bgImageData.data;
     const isNewMap = this.cachedMapSeed !== map.seed || this.cachedCellsRef !== cells;
+    const getDisplayedOwner = (id: number): number => {
+      const t = territories[id];
+      if (!t) return -1;
+      if (visibleIds !== null && !visibleIds.has(t.id)) return -1;
+      return t.owner;
+    };
 
     if (isNewMap) {
       this.oceanSparkles = [];
@@ -391,7 +437,7 @@ export class GameRenderer {
       this.animatedVillages = [];
       this.cachedMapSeed = map.seed;
       this.cachedCellsRef = cells;
-      this.cachedOwners = territories.map((t) => t.owner);
+      this.cachedOwners = territories.map((t) => getDisplayedOwner(t.id));
       for (const entry of this.castlePlaques.values()) {
         entry.key = '';
       }
@@ -578,7 +624,8 @@ export class GameRenderer {
       let anyDirty = false;
       for (let i = 0; i < territories.length; i++) {
         const t = territories[i];
-        if (this.cachedOwners[i] !== t.owner) {
+        const nextDisplayedOwner = getDisplayedOwner(t.id);
+        if (this.cachedOwners[i] !== nextDisplayedOwner) {
           anyDirty = true;
           dirtyMask[t.id] = 1;
           for (let j = 0; j < t.neighbors.length; j++) {
@@ -587,7 +634,7 @@ export class GameRenderer {
         }
       }
       for (let i = 0; i < territories.length; i++) {
-        this.cachedOwners[i] = territories[i].owner;
+        this.cachedOwners[i] = getDisplayedOwner(territories[i].id);
       }
       if (!anyDirty) {
         sim.mapDirty = false;
@@ -692,7 +739,7 @@ export class GameRenderer {
           }
         } else {
           const terr = territories[cellId];
-          const owner = terr.owner;
+          const owner = getDisplayedOwner(cellId);
           const base = owner === -1 ? NEUTRAL_LAND_RGB : FACTION_LAND_RGB[owner];
           const glow = owner === -1 ? NEUTRAL_GLOW_RGB : FACTION_GLOW_RGB[owner];
 
@@ -742,14 +789,14 @@ export class GameRenderer {
               (gy > 1 && cells[idx - cols * 2] === -1));
 
           const isEnemyBorder =
-            (right >= 0 && right !== cellId && territories[right].owner !== owner) ||
-            (down >= 0 && down !== cellId && territories[down].owner !== owner);
+            (right >= 0 && right !== cellId && getDisplayedOwner(right) !== owner) ||
+            (down >= 0 && down !== cellId && getDisplayedOwner(down) !== owner);
           const isEnemyInnerRim =
             !isEnemyBorder &&
-            ((left >= 0 && left !== cellId && territories[left].owner !== owner) ||
-              (up >= 0 && up !== cellId && territories[up].owner !== owner) ||
-              (gx + 2 < cols && cells[idx + 2] >= 0 && cells[idx + 2] !== cellId && territories[cells[idx + 2]].owner !== owner) ||
-              (gy + 2 < rows && cells[idx + cols * 2] >= 0 && cells[idx + cols * 2] !== cellId && territories[cells[idx + cols * 2]].owner !== owner));
+            ((left >= 0 && left !== cellId && getDisplayedOwner(left) !== owner) ||
+              (up >= 0 && up !== cellId && getDisplayedOwner(up) !== owner) ||
+              (gx + 2 < cols && cells[idx + 2] >= 0 && cells[idx + 2] !== cellId && getDisplayedOwner(cells[idx + 2]) !== owner) ||
+              (gy + 2 < rows && cells[idx + cols * 2] >= 0 && cells[idx + cols * 2] !== cellId && getDisplayedOwner(cells[idx + cols * 2]) !== owner));
           const isInternalBorder =
             !isEnemyBorder &&
             ((right >= 0 && right !== cellId) || (down >= 0 && down !== cellId));
@@ -1253,8 +1300,17 @@ export class GameRenderer {
     sendRatio = 0.5,
     musicSync: MusicSyncState = NEUTRAL_MUSIC_SYNC
   ) {
-    if (sim.mapDirty) {
-      this.rebuildTerrainBuffer(sim);
+    const visibleIds =
+      !isTitleBackdrop && sim.mode === 'classic' ? computePlayerVision(sim) : null;
+    let visKey = `${isTitleBackdrop ? 1 : 0}|${sim.mode}|`;
+    if (visibleIds !== null) {
+      for (let i = 0; i < sim.territories.length; i++) {
+        visKey += visibleIds.has(sim.territories[i].id) ? '1' : '0';
+      }
+    }
+    if (sim.mapDirty || this.cachedFogVisibilityKey !== visKey) {
+      this.cachedFogVisibilityKey = visKey;
+      this.rebuildTerrainBuffer(sim, visibleIds);
     }
 
     const ctx = canvas.getContext('2d');
@@ -1321,6 +1377,10 @@ export class GameRenderer {
     // 2. Animated Living Ocean (Wave Glints, Rolling Shoreline Surf, Ambient Boats & Sea Life) + River Shimmer
     this.drawLivingWorldDetails(ctx, sim, timeSec, musicSync);
 
+    if (visibleIds !== null && visibleIds.size < sim.territories.length) {
+      this.drawFogOfWarOverlay(ctx, sim, visibleIds);
+    }
+
     // Determine active player origin (either currently dragging or selected)
     const activeOriginId = dragAim?.active ? dragAim.originId : selectedId;
     const activeOrigin = activeOriginId !== null ? sim.territories[activeOriginId] : null;
@@ -1384,13 +1444,16 @@ export class GameRenderer {
     for (const t of this.sortedTerritories) {
       const isValidTarget = this.validTargetIds.has(t.id);
       const isNavalTarget = isValidTarget && this.navalTargetIds.has(t.id);
+      const isScouted = visibleIds === null || visibleIds.has(t.id);
       this.drawPixelCastle(
         ctx,
+        sim,
         t,
         !isTitleBackdrop && activeOriginId === t.id,
         isValidTarget,
         isNavalTarget,
         !isTitleBackdrop && threatenedPlayerIds.has(t.id),
+        isScouted,
         timeSec,
         isTitleBackdrop,
         musicSync
@@ -1413,6 +1476,14 @@ export class GameRenderer {
       const blitzActive = sim.powers.blitzTimer > 0;
       for (let i = 0; i < troopCount; i++) {
         const tr = this.sortedTroops[i];
+        if (
+          visibleIds !== null &&
+          tr.owner !== 0 &&
+          !visibleIds.has(tr.fromId) &&
+          !visibleIds.has(tr.toId)
+        ) {
+          continue;
+        }
         if (tr.isNaval) {
           this.drawPixelWarship(ctx, tr, blitzActive && tr.owner === 0, musicSync);
         } else {
@@ -1424,6 +1495,15 @@ export class GameRenderer {
 
     // 7b. Render Active Mid-Road Skirmishes (6-frame swordplay duels & clash plates)
     for (const sk of sim.skirmishes) {
+      if (
+        visibleIds !== null &&
+        sk.sideA.owner !== 0 &&
+        sk.sideB.owner !== 0 &&
+        !visibleIds.has(sk.nodeA) &&
+        !visibleIds.has(sk.nodeB)
+      ) {
+        continue;
+      }
       this.drawRoadSkirmish(ctx, sk);
     }
 
@@ -1755,14 +1835,16 @@ export class GameRenderer {
   }
 
   private drawCastleNameplate(ctx: CanvasRenderingContext2D, t: Territory) {
-    const key = `${t.name}|${t.biome}`;
+    const key = `${t.name}|${t.biome}|${t.isSacredCitadel ? 1 : 0}`;
     let npCanvas = this.castleNameplates.get(key);
     if (!npCanvas) {
       if (this.castleNameplates.size > 64) {
         this.castleNameplates.clear();
       }
       const biome = BIOMES[t.biome];
-      const label = `${t.name} · ${biome.name}`;
+      const label = t.isSacredCitadel
+        ? `تاج‌گاه مقدس · ${t.name}`
+        : `${t.name} · ${biome.name}`;
       npCanvas = document.createElement('canvas');
       const nctx = npCanvas.getContext('2d')!;
       nctx.direction = 'rtl';
@@ -1829,6 +1911,10 @@ export class GameRenderer {
         : `پشتیبانی +${preview.sendAmount}`;
       borderColor = preview.isNaval ? '#38bdf8' : '#4ade80';
       textColor = preview.isNaval ? '#bae6fd' : '#bbf7d0';
+    } else if (preview.isUnknownTarget) {
+      label = `${attackLabel} · اطلاعات نامشخص (؟)`;
+      borderColor = '#94a3b8';
+      textColor = '#e2e8f0';
     } else if (preview.willConquer) {
       label = `${attackLabel} · پیروزی محتمل`;
       borderColor = preview.isNaval ? '#38bdf8' : '#fde047';
@@ -1984,29 +2070,143 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  private drawFogOfWarOverlay(
+    ctx: CanvasRenderingContext2D,
+    sim: GameSimulation,
+    visibleIds: Set<number>
+  ) {
+    const { map, territories } = sim;
+    let visKey = `${sim.seed}|`;
+    for (let i = 0; i < territories.length; i++) {
+      visKey += visibleIds.has(territories[i].id) ? '1' : '0';
+    }
+
+    if (this.cachedFogKey !== visKey) {
+      this.cachedFogKey = visKey;
+      if (this.fogCanvas.width !== map.cols || this.fogCanvas.height !== map.rows) {
+        this.fogCanvas.width = map.cols;
+        this.fogCanvas.height = map.rows;
+        this.fogImageData = this.fogCtx.createImageData(map.cols, map.rows);
+      } else if (!this.fogImageData) {
+        this.fogImageData = this.fogCtx.createImageData(map.cols, map.rows);
+      }
+
+      const data = this.fogImageData.data;
+      const cells = map.cells;
+      const cols = map.cols;
+      const rows = map.rows;
+
+      for (let gy = 0; gy < rows; gy++) {
+        const rowOff = gy * cols;
+        const bRow = gy & 1;
+        for (let gx = 0; gx < cols; gx++) {
+          const idx = rowOff + gx;
+          const p = idx * 4;
+          const tid = cells[idx];
+          if (tid >= 0 && !visibleIds.has(tid)) {
+            const bayer = BAYER_2X2[bRow][gx & 1];
+            data[p] = 8;
+            data[p + 1] = 14;
+            data[p + 2] = 30;
+            data[p + 3] = bayer >= 2 ? 120 : 56;
+          } else {
+            data[p + 3] = 0;
+          }
+        }
+      }
+      this.fogCtx.putImageData(this.fogImageData, 0, 0);
+    }
+
+    ctx.drawImage(this.fogCanvas, 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+  }
+
+  private drawSacredCitadelCrown(
+    ctx: CanvasRenderingContext2D,
+    sim: GameSimulation,
+    t: Territory,
+    cx: number,
+    cy: number,
+    timeSec: number,
+    isTitleBackdrop: boolean
+  ) {
+    const bob = Math.sin(timeSec * 3.5) > 0 ? -1 : 0;
+    const kx = cx - 9;
+    const ky = cy - 42 + bob;
+
+    // 16-bit Pixel Golden Crown above Sacred Citadel
+    ctx.fillStyle = '#090e18';
+    ctx.fillRect(kx - 1, ky + 2, 20, 9);
+    ctx.fillRect(kx, ky, 4, 3);
+    ctx.fillRect(kx + 7, ky - 2, 4, 5);
+    ctx.fillRect(kx + 14, ky, 4, 3);
+
+    ctx.fillStyle = '#eab308';
+    ctx.fillRect(kx, ky + 3, 18, 7);
+    ctx.fillRect(kx + 1, ky + 1, 2, 3);
+    ctx.fillRect(kx + 8, ky - 1, 2, 4);
+    ctx.fillRect(kx + 15, ky + 1, 2, 3);
+
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(kx + 1, ky + 1, 2, 1);
+    ctx.fillRect(kx + 8, ky - 1, 2, 1);
+    ctx.fillRect(kx + 15, ky + 1, 2, 1);
+    ctx.fillRect(kx + 2, ky + 8, 14, 2);
+
+    const jewelColor = t.owner >= 0 ? FACTIONS[t.owner].color : '#38bdf8';
+    ctx.fillStyle = jewelColor;
+    ctx.fillRect(kx + 8, ky + 4, 2, 3);
+
+    // Live 90s Hold Progress Bar directly above the Crown
+    if (!isTitleBackdrop && sim.mode === 'king_of_the_hill') {
+      const holder = t.owner;
+      const holdSec = holder >= 0 ? (sim.kingHoldTimes[holder] ?? 0) : 0;
+      const ratio = Math.min(1, Math.max(0, holdSec / ECONOMY.KOTH_TARGET_SECONDS));
+      const bw = 54;
+      const bx = cx - Math.round(bw / 2);
+      const by = ky - 11;
+
+      ctx.fillStyle = '#090e18';
+      ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(bx, by, bw, 5);
+      if (ratio > 0 && holder >= 0) {
+        ctx.fillStyle = FACTIONS[holder].color;
+        ctx.fillRect(bx, by, Math.max(2, Math.round(bw * ratio)), 5);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.fillRect(bx, by, Math.max(2, Math.round(bw * ratio)), 1);
+      }
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx - 0.5, by - 0.5, bw + 1, 6);
+    }
+  }
+
   private drawPixelCastle(
     ctx: CanvasRenderingContext2D,
+    sim: GameSimulation,
     t: Territory,
     isSelected: boolean,
     isValidTarget: boolean,
     isNavalTarget: boolean,
     isThreatened: boolean,
+    isScouted: boolean,
     timeSec: number,
     isTitleBackdrop: boolean,
     musicSync: MusicSyncState = NEUTRAL_MUSIC_SYNC
   ) {
-    const faction = t.owner === -1 ? null : FACTIONS[t.owner];
+    const displayedOwner = isScouted ? t.owner : -1;
+    const faction = displayedOwner === -1 ? null : FACTIONS[displayedOwner];
     const glowColor = faction ? faction.borderGlow : NEUTRAL_STYLE.borderGlow;
-    const sprites = this.atlas.getFaction(t.owner);
+    const sprites = this.atlas.getFaction(displayedOwner);
 
     const cx = Math.round(t.x);
     const cy = Math.round(t.y);
 
-    const portLvl = getBuildingLevel(t, 'port');
-    const mineLvl = getBuildingLevel(t, 'mine');
-    const barracksLvl = getBuildingLevel(t, 'barracks');
-    const towerLvl = getBuildingLevel(t, 'tower');
-    const forgeLvl = getBuildingLevel(t, 'forge');
+    const portLvl = isScouted ? getBuildingLevel(t, 'port') : 0;
+    const mineLvl = isScouted ? getBuildingLevel(t, 'mine') : 0;
+    const barracksLvl = isScouted ? getBuildingLevel(t, 'barracks') : 0;
+    const towerLvl = isScouted ? getBuildingLevel(t, 'tower') : 0;
+    const forgeLvl = isScouted ? getBuildingLevel(t, 'forge') : 0;
 
     // Helper: crisp square pixel level pips under upgraded Lv.2 / Lv.3 buildings
     const drawLevelPips = (centerX: number, bottomY: number, lvl: number) => {
@@ -2097,7 +2297,7 @@ export class GameRenderer {
     }
 
     // 3. Royal Shield Commander Power Glowing Pixel Barrier
-    if (t.shieldTimer > 0) {
+    if (isScouted && t.shieldTimer > 0) {
       const pulse = Math.sin(timeSec * 10) > 0 ? '#93c5fd' : '#38bdf8';
       ctx.strokeStyle = pulse;
       ctx.lineWidth = 3;
@@ -2106,7 +2306,15 @@ export class GameRenderer {
       ctx.fillRect(cx - 30, cy - 28, 60, 44);
     }
 
-    // 4. Pixel Ground Shadow under Castle
+    // 4. Pixel Ground Shadow under Castle (+ Sacred Sanctuary Golden Aura in King of the Hill)
+    if (t.isSacredCitadel) {
+      const sPulse = 0.5 + 0.5 * Math.sin(timeSec * 3.4);
+      ctx.fillStyle = sPulse > 0.5 ? 'rgba(250, 204, 21, 0.24)' : 'rgba(250, 204, 21, 0.14)';
+      ctx.fillRect(cx - 34, cy - 26, 68, 44);
+      ctx.strokeStyle = sPulse > 0.5 ? '#fde047' : '#eab308';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(cx - 34, cy - 26, 68, 44);
+    }
     ctx.fillStyle = 'rgba(8, 12, 22, 0.55)';
     ctx.fillRect(cx - 24, cy + 7, 48, 7);
     ctx.fillRect(cx - 20, cy + 12, 40, 3);
@@ -2187,18 +2395,21 @@ export class GameRenderer {
 
     // 6. Tiered 16-Bit Pixel-Art Fortress Sprite (Outpost Keep -> Standard Fortress -> Grand Imperial Citadel!)
     const totalBuildingLevels = barracksLvl + towerLvl + mineLvl + forgeLvl + portLvl;
-    const isGrand = t.owner >= 0 && (t.military >= 45 || totalBuildingLevels >= 3);
-    const isSmall = !isGrand && t.military < 18 && totalBuildingLevels === 0;
+    const isGrand =
+      t.isSacredCitadel ||
+      (isScouted && t.owner >= 0 && (t.military >= 45 || totalBuildingLevels >= 3));
+    const isSmall = !t.isSacredCitadel && isScouted && !isGrand && t.military < 18 && totalBuildingLevels === 0;
 
+    const showHitFlash = isScouted && t.hitFlash > 0;
     const castleSprite = isGrand
-      ? t.hitFlash > 0
+      ? showHitFlash
         ? sprites.castleGrandFlash
         : sprites.castleGrand
       : isSmall
-        ? t.hitFlash > 0
+        ? showHitFlash
           ? sprites.castleSmallFlash
           : sprites.castleSmall
-        : t.hitFlash > 0
+        : showHitFlash
           ? sprites.castleFlash
           : sprites.castle;
 
@@ -2207,7 +2418,7 @@ export class GameRenderer {
     const castleTopY = cy - Math.round(ch * 0.72);
 
     // Subtle gilded radial aura under Grand Imperial Citadels
-    if (isGrand && t.hitFlash <= 0) {
+    if (isGrand && !showHitFlash) {
       const beatLift = musicSync.active ? musicSync.beatPulse * 0.055 : 0;
       const auraNorm = Math.min(0.99, Math.max(0, 0.35 + 0.35 * Math.sin(timeSec * 3.2 + t.id) + beatLift * 4));
       const aIdx = Math.floor(auraNorm * GRAND_AURA_COLORS.length);
@@ -2338,12 +2549,22 @@ export class GameRenderer {
       ctx.fillRect(ax - 1, ay + 2, 2, 2);
     }
 
+    if (t.isSacredCitadel) {
+      this.drawSacredCitadelCrown(ctx, sim, t, cx, cy, timeSec, isTitleBackdrop);
+    }
+
     // 7. Crisp Pixel-Beveled Tactical Data Plaque below Castle (cached offscreen per state)
     if (!isTitleBackdrop) {
       const plateW = 86;
       const px = cx - Math.round(plateW / 2);
       const py = cy + 14;
-      const plaqueCanvas = this.getCastlePlaqueCanvas(t, isSelected, isThreatened, glowColor);
+      const plaqueCanvas = this.getCastlePlaqueCanvas(
+        t,
+        isSelected,
+        isThreatened,
+        isScouted,
+        glowColor
+      );
       ctx.drawImage(plaqueCanvas, px - 2, py - 2);
     }
   }
@@ -2352,15 +2573,16 @@ export class GameRenderer {
     t: Territory,
     isSelected: boolean,
     isThreatened: boolean,
+    isScouted: boolean,
     glowColor: string
   ): HTMLCanvasElement {
     const plateW = 86;
     const plateH = 23;
-    const mil = Math.floor(t.military);
-    const mp = Math.floor(t.manpower);
+    const mil = isScouted ? Math.floor(t.military) : -1;
+    const mp = isScouted ? Math.floor(t.manpower) : -1;
     const maxMp = getTerritoryRates(t).maxManpower;
-    const barW = Math.round((plateW - 4) * Math.min(1, t.manpower / maxMp));
-    const key = `${t.owner}|${mil}|${mp}|${isSelected ? 1 : 0}|${isThreatened ? 1 : 0}|${t.hasBarracks ? 1 : 0}|${barW}`;
+    const barW = isScouted ? Math.round((plateW - 4) * Math.min(1, t.manpower / maxMp)) : 0;
+    const key = `${isScouted ? t.owner : -1}|${isScouted ? 1 : 0}|${mil}|${mp}|${isSelected ? 1 : 0}|${isThreatened ? 1 : 0}|${isScouted && t.hasBarracks ? 1 : 0}|${barW}`;
 
     let entry = this.castlePlaques.get(t.id);
     if (!entry) {
@@ -2399,13 +2621,13 @@ export class GameRenderer {
     pctx.fillStyle = '#e2e8f0';
     pctx.fillRect(ox + 7, oy + 12, 2, 2);
 
-    // Military Count (bold bright white)
+    // Military Count (bold bright white, masked as ? under Fog of War)
     pctx.direction = 'ltr';
     pctx.font = '700 12px "JetBrains Mono", monospace';
     pctx.textAlign = 'center';
     pctx.textBaseline = 'middle';
-    pctx.fillStyle = '#ffffff';
-    pctx.fillText(`${mil}`, centerRelX - 13, oy + 10);
+    pctx.fillStyle = isScouted ? '#ffffff' : '#94a3b8';
+    pctx.fillText(isScouted ? `${mil}` : '?', centerRelX - 13, oy + 10);
 
     // Pixel divider
     pctx.fillStyle = '#293852';
@@ -2418,14 +2640,16 @@ export class GameRenderer {
 
     // Manpower Count
     pctx.font = '500 11px "JetBrains Mono", monospace';
-    pctx.fillStyle = '#cbd5e1';
-    pctx.fillText(`${mp}`, centerRelX + 28, oy + 10);
+    pctx.fillStyle = isScouted ? '#cbd5e1' : '#94a3b8';
+    pctx.fillText(isScouted ? `${mp}` : '?', centerRelX + 28, oy + 10);
 
     // Crisp Pixel Manpower Progress Strip along bottom of plaque
     pctx.fillStyle = '#1e293b';
     pctx.fillRect(ox + 2, oy + plateH - 4, plateW - 4, 3);
-    pctx.fillStyle = t.hasBarracks ? '#fbbf24' : glowColor;
-    pctx.fillRect(ox + 2, oy + plateH - 4, barW, 3);
+    if (isScouted) {
+      pctx.fillStyle = t.hasBarracks ? '#fbbf24' : glowColor;
+      pctx.fillRect(ox + 2, oy + plateH - 4, barW, 3);
+    }
 
     return entry.canvas;
   }

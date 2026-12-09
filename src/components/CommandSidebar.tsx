@@ -50,9 +50,11 @@ export function CommandSidebar({
   const ownerMeta =
     sel === null
       ? null
-      : sel.owner === -1
-        ? { name: NEUTRAL_STYLE.name, color: NEUTRAL_STYLE.color }
-        : { name: FACTIONS[sel.owner].name, color: FACTIONS[sel.owner].color };
+      : !sel.isScouted
+        ? { name: 'ناشناس (در مه)', color: NEUTRAL_STYLE.color }
+        : sel.owner === -1
+          ? { name: NEUTRAL_STYLE.name, color: NEUTRAL_STYLE.color }
+          : { name: FACTIONS[sel.owner].name, color: FACTIONS[sel.owner].color };
   const biomeMeta = sel ? BIOMES[sel.biome] : null;
 
   return (
@@ -102,10 +104,12 @@ export function CommandSidebar({
                     <SwordIcon className="w-3.5 h-3.5 text-[#f87171]" />
                   </div>
                   <div className="mt-0.5 font-num text-xl font-bold text-white leading-none">
-                    {Math.floor(sel.military)}
+                    {sel.isScouted ? Math.floor(sel.military) : '؟'}
                   </div>
                   <div className="mt-1 text-[11px] text-[#94a3b8]">
-                    {sel.owner === -1 ? (
+                    {!sel.isScouted ? (
+                      'خارج از دید'
+                    ) : sel.owner === -1 ? (
                       'پادگان ثابت'
                     ) : (
                       <>
@@ -122,13 +126,21 @@ export function CommandSidebar({
                     <ManpowerIcon className="w-3.5 h-3.5 text-[#d6b472]" />
                   </div>
                   <div className="mt-0.5 font-num text-xl font-bold text-[#f6efe0] leading-none">
-                    {Math.floor(sel.manpower)}
-                    <span className="text-xs text-[#64748b] font-normal">
-                      /{sel.maxManpower}
-                    </span>
+                    {sel.isScouted ? (
+                      <>
+                        {Math.floor(sel.manpower)}
+                        <span className="text-xs text-[#64748b] font-normal">
+                          /{sel.maxManpower}
+                        </span>
+                      </>
+                    ) : (
+                      '؟'
+                    )}
                   </div>
                   <div className="mt-1 text-[11px] text-[#94a3b8]">
-                    {sel.owner === -1 ? (
+                    {!sel.isScouted ? (
+                      'اطلاعات پنهان'
+                    ) : sel.owner === -1 ? (
                       'بی‌طرف'
                     ) : (
                       <>

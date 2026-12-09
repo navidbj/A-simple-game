@@ -7,7 +7,7 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from './constants';
-import type { FactionId, MapGridData, MapPreset, Territory } from './types';
+import type { FactionId, GameMode, MapGridData, MapPreset, Territory } from './types';
 
 /** Deterministic PRNG (Mulberry32) */
 export function createRng(seed: number): () => number {
@@ -155,12 +155,14 @@ function warpPoint(x: number, y: number, waves: WaveParams): [number, number] {
 export interface GeneratedMapResult {
   map: MapGridData;
   territories: Territory[];
+  sacredCitadelId: number | null;
 }
 
 export function generateOrganicMap(
   seed: number,
   count: number = TERRITORY_COUNT,
-  preset: MapPreset = 'continent'
+  preset: MapPreset = 'continent',
+  mode: GameMode = 'classic'
 ): GeneratedMapResult {
   const rng = createRng(seed);
   const width = WORLD_WIDTH;
@@ -490,11 +492,25 @@ export function generateOrganicMap(
     }
   }
 
+  // 3b. In King of the Hill, reserve the central territory as the Sacred Citadel before placing capitals
+  let sacredCitadelId: number | null = null;
+  if (mode === 'king_of_the_hill') {
+    let bestCenterDist = Infinity;
+    for (let i = 0; i < count; i++) {
+      const d = Math.hypot(points[i].x - width * 0.5, points[i].y - height * 0.5);
+      if (d < bestCenterDist) {
+        bestCenterDist = d;
+        sacredCitadelId = i;
+      }
+    }
+  }
+
   // 4. Select 6 well-separated starting capitals (farthest-point sampling) for the 6 factions
   const capitalIndices: number[] = [];
   let playerStart = 0;
   let bestStartScore = -Infinity;
   for (let i = 0; i < count; i++) {
+    if (i === sacredCitadelId) continue;
     const deg = neighborSets[i].size;
     const distFromCenter = Math.hypot(points[i].x - width * 0.5, points[i].y - height * 0.5);
     const coastalBonus = coastCellCounts[i] >= 6 ? 35 : 0;
@@ -510,7 +526,7 @@ export function generateOrganicMap(
     let bestIdx = -1;
     let bestMinDist = -Infinity;
     for (let i = 0; i < count; i++) {
-      if (capitalIndices.includes(i)) continue;
+      if (i === sacredCitadelId || capitalIndices.includes(i)) continue;
       let minDist = Infinity;
       for (const cap of capitalIndices) {
         const d = Math.hypot(points[i].x - points[cap].x, points[i].y - points[cap].y);
@@ -579,6 +595,7 @@ export function generateOrganicMap(
 
     const isPlayer = owner === 0;
     const isNeutral = owner === -1;
+    const isSacredCitadel = id === sacredCitadelId;
     const isCoastal = coastCellCounts[id] >= 6 && bestCoastPoint[id] !== null;
 
     return {
@@ -590,14 +607,18 @@ export function generateOrganicMap(
       owner,
       manpower: isPlayer
         ? ECONOMY.START_PLAYER_MANPOWER
-        : isNeutral
-          ? ECONOMY.START_NEUTRAL_MANPOWER
-          : ECONOMY.START_AI_MANPOWER,
+        : isSacredCitadel
+          ? ECONOMY.SACRED_CITADEL_INITIAL_MANPOWER
+          : isNeutral
+            ? ECONOMY.START_NEUTRAL_MANPOWER
+            : ECONOMY.START_AI_MANPOWER,
       military: isPlayer
         ? ECONOMY.START_PLAYER_MILITARY
-        : isNeutral
-          ? ECONOMY.START_NEUTRAL_MILITARY
-          : ECONOMY.START_AI_MILITARY,
+        : isSacredCitadel
+          ? ECONOMY.SACRED_CITADEL_INITIAL_MILITARY
+          : isNeutral
+            ? ECONOMY.START_NEUTRAL_MILITARY
+            : ECONOMY.START_AI_MILITARY,
       hasBarracks: false,
       hasTower: false,
       hasMine: false,
@@ -611,6 +632,7 @@ export function generateOrganicMap(
         port: 0,
       },
       isCoastal,
+      isSacredCitadel,
       coastPoint: isCoastal ? bestCoastPoint[id] : null,
       neighbors,
       bridgeNeighbors,
@@ -1240,5 +1262,6 @@ export function generateOrganicMap(
       preset,
     },
     territories,
+    sacredCitadelId,
   };
 }

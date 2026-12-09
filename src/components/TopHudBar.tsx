@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
+import { FACTIONS } from '../game/constants';
 import type { FactionPowerEntry, HudSnapshot } from '../game/types';
 import { KeyboardIcon, LogScrollIcon, MapDiceIcon, MusicNoteIcon } from './GameIcons';
 import {
@@ -354,7 +355,7 @@ export const TopHudBar = memo(function TopHudBar({
                           ? 'inset 0 0 0 1px #fef08a, inset 0 2px 0 rgba(255,255,255,0.45)'
                           : 'inset 0 2px 0 rgba(255,255,255,0.3), inset 0 -2px 0 rgba(0,0,0,0.36)',
                       }}
-                      title={`${fp.name}: ${fp.territories} قلعه · ${fp.totalMilitary} نظامی`}
+                      title={`${fp.name}: ${fp.territories} قلعه · ${fp.totalMilitary !== null ? `${fp.totalMilitary} نظامی` : 'قدرت در مه'}`}
                       className="h-full transition-[width] duration-300 cursor-help"
                     />
                   );
@@ -379,7 +380,9 @@ export const TopHudBar = memo(function TopHudBar({
                     </span>
                     <span className="text-[#94a3b8]">·</span>
                     <span className="font-num text-[#fca5a5]">
-                      {hoveredFaction.totalMilitary} نظامی
+                      {hoveredFaction.totalMilitary !== null
+                        ? `${hoveredFaction.totalMilitary} نظامی`
+                        : '؟ نظامی'}
                     </span>
                   </div>
                 ) : (
@@ -410,6 +413,70 @@ export const TopHudBar = memo(function TopHudBar({
                     </span>
                   </>
                 )}
+              </div>
+            )}
+
+            {/* King of the Hill Sacred Citadel Live Hold Timer Strip */}
+            {hud.mode === 'king_of_the_hill' && (
+              <div
+                data-testid="koth-hud-bar"
+                className={`mt-1 w-full hud-stone-inset px-2.5 py-1 flex items-center justify-between gap-2 ${
+                  compact ? 'text-[10px]' : 'text-[11px]'
+                }`}
+              >
+                {(() => {
+                  const holder = hud.sacredHolderId;
+                  const holderFaction = holder >= 0 ? FACTIONS[holder] : null;
+                  const targetSec = Math.max(1, hud.kothTargetSeconds);
+                  const playerHold = hud.kingHoldTimes[0] ?? 0;
+                  let bestF = 0;
+                  let bestHold = playerHold;
+                  for (let i = 1; i < hud.kingHoldTimes.length; i++) {
+                    if (hud.kingHoldTimes[i] > bestHold) {
+                      bestHold = hud.kingHoldTimes[i];
+                      bestF = i;
+                    }
+                  }
+                  const activeHold = holder >= 0 ? hud.kingHoldTimes[holder] ?? 0 : bestHold;
+                  const activeFaction = holder >= 0 ? FACTIONS[holder] : FACTIONS[bestF];
+                  const pct = Math.min(100, Math.round((activeHold / targetSec) * 100));
+
+                  return (
+                    <>
+                      <div className="flex items-center gap-1.5 min-w-0 shrink-0">
+                        <RoyalTitleCrown className="w-4 h-2 shrink-0" />
+                        <span
+                          className="inline-block w-2 h-2 border border-black/80 shrink-0"
+                          style={{ backgroundColor: holderFaction ? holderFaction.color : '#94a3b8' }}
+                          aria-hidden="true"
+                        />
+                        <span className="font-bold text-[#fef3c7] truncate">
+                          {holderFaction ? `${holderFaction.shortName} (+۲۰٪ رشد)` : 'تاج بی‌طرف'}
+                        </span>
+                      </div>
+
+                      <div className="flex-1 max-w-[160px] h-2 bg-[#0b1220] border border-black/80 overflow-hidden">
+                        <div
+                          className="h-full transition-[width] duration-200"
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: activeHold > 0 ? activeFaction.color : '#eab308',
+                          }}
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 font-num font-black">
+                        <span className="text-[#fca5a5]" title="زمان ذخیره‌شده شما">
+                          شما {formatClock(playerHold)}
+                        </span>
+                        <span className="text-[#64748b]">·</span>
+                        <span className="text-[#fde047]" title="زمان پیشتاز تا ۹۰ ثانیه">
+                          {formatClock(bestHold)}/{formatClock(targetSec)}
+                        </span>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             )}
           </div>

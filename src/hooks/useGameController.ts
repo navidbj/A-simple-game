@@ -10,6 +10,7 @@ import {
   canDispatchTo,
   clearSupplyRoute,
   computeBattleIntensity,
+  computePlayerVision,
   createInitialMatch,
   cycleOwnedTerritory,
   dispatchTroops,
@@ -27,6 +28,7 @@ import type {
   BuildingType,
   Difficulty,
   DragAimState,
+  GameMode,
   GamePhase,
   HudSnapshot,
   MapGridData,
@@ -73,6 +75,12 @@ function getInitialSeed(): number {
   return Number.isFinite(s) && s > 0 ? Math.floor(s) : makeRandomSeed();
 }
 
+function getInitialGameMode(): GameMode {
+  if (typeof window === 'undefined') return 'classic';
+  const m = new URLSearchParams(window.location.search).get('mode');
+  return m === 'king_of_the_hill' ? 'king_of_the_hill' : 'classic';
+}
+
 const IDLE_DRAG_AIM: DragAimState = {
   active: false,
   originId: -1,
@@ -108,15 +116,17 @@ export function useGameController() {
   const autoStartRef = useLazyRef(() => getInitialAutoStart());
   const initialDifficulty: Difficulty = 'normal';
   const initialPreset: MapPreset = 'continent';
+  const initialModeRef = useLazyRef(() => getInitialGameMode());
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<GameRenderer | null>(null);
   const simRef = useLazyRef(() =>
-    createInitialMatch(getInitialSeed(), initialDifficulty, initialPreset)
+    createInitialMatch(getInitialSeed(), initialDifficulty, initialPreset, initialModeRef.current)
   );
   const phaseRef = useRef<GamePhase>(autoStartRef.current ? 'playing' : 'title');
   const difficultyRef = useRef<Difficulty>(initialDifficulty);
   const presetRef = useRef<MapPreset>(initialPreset);
+  const modeRef = useRef<GameMode>(initialModeRef.current);
   const sendRatioRef = useRef<number>(0.5);
   const speedRef = useRef<GameSpeed>(1);
   const selectedIdRef = useLazyRef<number | null>(
@@ -190,10 +200,13 @@ export function useGameController() {
 
   const recordBattleEvents = useCallback((events: SimEvent[]) => {
     if (events.length === 0) return;
+    const sim = simRef.current;
+    const visibleIds = sim.mode === 'classic' ? computePlayerVision(sim) : undefined;
     const entries = buildBattleLogEntries(
       events,
-      simRef.current.stats.elapsedSeconds,
-      battleLogIdRef.current
+      sim.stats.elapsedSeconds,
+      battleLogIdRef.current,
+      visibleIds
     );
     if (entries.length > 0) {
       setBattleLog((prev) => appendBattleLog(prev, entries));
@@ -224,11 +237,13 @@ export function useGameController() {
   }, []);
 
   const startFreshMatch = useCallback(
-    (seed?: number, nextPhase: GamePhase = 'playing', preset?: MapPreset) => {
+    (seed?: number, nextPhase: GamePhase = 'playing', preset?: MapPreset, mode?: GameMode) => {
       const nextSeed = seed ?? makeRandomSeed();
       const nextPreset = preset ?? presetRef.current;
+      const nextMode = mode ?? modeRef.current;
       presetRef.current = nextPreset;
-      simRef.current = createInitialMatch(nextSeed, difficultyRef.current, nextPreset);
+      modeRef.current = nextMode;
+      simRef.current = createInitialMatch(nextSeed, difficultyRef.current, nextPreset, nextMode);
       rendererRef.current?.clearEffects();
       rendererRef.current?.resetCamera();
       if (canvasRef.current && rendererRef.current) {
@@ -280,7 +295,16 @@ export function useGameController() {
     (preset: MapPreset) => {
       presetRef.current = preset;
       soundEngine.playSelect();
-      startFreshMatch(makeRandomSeed(), phaseRef.current, preset);
+      startFreshMatch(makeRandomSeed(), phaseRef.current, preset, modeRef.current);
+    },
+    [startFreshMatch]
+  );
+
+  const handleSelectMode = useCallback(
+    (mode: GameMode) => {
+      modeRef.current = mode;
+      soundEngine.playSelect();
+      startFreshMatch(makeRandomSeed(), phaseRef.current, presetRef.current, mode);
     },
     [startFreshMatch]
   );
@@ -372,7 +396,7 @@ export function useGameController() {
         } else {
           soundEngine.playDispatch();
         }
-        rendererRef.current?.consumeEvents(events);
+        rendererRef.current?.consumeEvents(events, simRef.current);
         recordBattleEvents(events);
         syncHud();
         return true;
@@ -473,7 +497,7 @@ export function useGameController() {
       const res = rallyReinforcements(simRef.current, targetId, 0, 0.5, events, excludeFromId);
       if (res.squadsSent > 0) {
         soundEngine.playRally();
-        rendererRef.current?.consumeEvents(events);
+        rendererRef.current?.consumeEvents(events, simRef.current);
         rendererRef.current?.spawnFloatingText(
           target.x,
           target.y - 26,
@@ -503,10 +527,15 @@ export function useGameController() {
         showToast('ابتدا یکی از قلعه‌های خود را انتخاب کنید.', 'info');
         return;
       }
+      if (sel.isSacredCitadel) {
+        soundEngine.playError();
+        showToast('قلعه مرکزی مقدس غیرقابل ساخت‌وساز است.', 'info');
+        return;
+      }
       const events: SimEvent[] = [];
       const built = buildStructure(simRef.current, sel.id, type, 0, events);
       if (built) {
-        rendererRef.current?.consumeEvents(events);
+        rendererRef.current?.consumeEvents(events, simRef.current);
         handleEventsAudio(events, true);
         recordBattleEvents(events);
         syncHud();
@@ -544,7 +573,7 @@ export function useGameController() {
         events
       );
       if (fired) {
-        rendererRef.current?.consumeEvents(events);
+        rendererRef.current?.consumeEvents(events, simRef.current);
         handleEventsAudio(events, true);
         recordBattleEvents(events);
         syncHud();
@@ -1193,7 +1222,7 @@ export function useGameController() {
       if (phase === 'playing') {
         const effectiveSpeed = speedRef.current * musicSync.tempoScale;
         const events = stepSimulation(sim, dt, false, effectiveSpeed, musicSync.troopSpeedScale);
-        renderer.consumeEvents(events);
+        renderer.consumeEvents(events, sim);
         renderer.updateEffects(dt * musicSync.tempoScale, sim, false, musicSync.troopSpeedScale);
         handleEventsAudio(events, true);
         recordBattleEvents(events);
@@ -1309,6 +1338,7 @@ export function useGameController() {
     handleStartFromTitle,
     handleSelectDifficulty,
     handleSelectMapPreset,
+    handleSelectMode,
     handlePreviewNewMap,
     handleNewMapInGame,
     handleTogglePause,

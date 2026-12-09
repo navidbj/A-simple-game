@@ -5,6 +5,7 @@ import type {
   BuildingType,
   Difficulty,
   FactionConfig,
+  GameMode,
   MapPreset,
   PowerConfig,
   PowerType,
@@ -152,15 +153,15 @@ export const BUILDINGS: Record<BuildingType, BuildingConfig> = {
   tower: {
     type: 'tower',
     name: 'برج دفاعی',
-    shortEffect: '۴۰٪ کاهش خسارت مهاجمان',
-    description: 'دژ را مستحکم کرده و از برجک چوب و سنگ به دژکوب سنگی و مناره مرمر و طلا ارتقا می‌یابد تا دفاع قلعه را به‌شدت افزایش دهد.',
+    shortEffect: '۴۰٪ کاهش خسارت · دید تا ۲ استان',
+    description: 'دژ را مستحکم کرده و در مه اطلاعاتی شعاع دید امپراتوری را گسترش می‌دهد؛ در سطح ۳ (مناره مرمر و طلا) تمام نقشه را آشکار می‌سازد.',
     cost: 30,
     levelCosts: [30, 38, 48],
     levelNames: ['برجک چوب و سنگ', 'دژکوب سنگی', 'مناره مرمر و طلا'],
     levelEffects: [
-      '۴۰٪ کاهش خسارت مهاجمان',
-      '۵۲٪ کاهش خسارت مهاجمان',
-      '۶۲٪ کاهش خسارت مهاجمان',
+      '۴۰٪ کاهش خسارت · دید تا ۲ استان فاصله',
+      '۵۲٪ کاهش خسارت · دید تا ۳ استان فاصله',
+      '۶۲٪ کاهش خسارت · دید سراسری کل نقشه',
     ],
     hotkey: 'W',
   },
@@ -208,6 +209,28 @@ export const BUILDINGS: Record<BuildingType, BuildingConfig> = {
       '+۱۰۰٪ رشد انسانی · +۱۵۰ سقف جمعیت',
     ],
     hotkey: 'T',
+  },
+};
+
+export interface GameModeConfig {
+  id: GameMode;
+  label: string;
+  shortTag: string;
+  description: string;
+}
+
+export const GAME_MODES: Record<GameMode, GameModeConfig> = {
+  classic: {
+    id: 'classic',
+    label: 'فتح کلاسیک',
+    shortTag: 'با مه اطلاعاتی',
+    description: 'تمام قلعه‌های قاره را در نبردی تاکتیکی با مه اطلاعاتی و برج‌های دیده‌بانی فتح کنید.',
+  },
+  king_of_the_hill: {
+    id: 'king_of_the_hill',
+    label: 'تاج و تخت',
+    shortTag: 'نبرد ۹۰ ثانیه‌ای',
+    description: 'دید کامل روی نقشه؛ قلعه مرکزی مقدس را در مجموع ۹۰ ثانیه در اختیار بگیرید و تاج‌گذاری کنید.',
   },
 };
 
@@ -373,6 +396,11 @@ export const ECONOMY = {
   START_AI_MILITARY: 20,
   START_NEUTRAL_MANPOWER: 20,
   START_NEUTRAL_MILITARY: 12,
+  SACRED_CITADEL_INITIAL_MILITARY: 35,
+  SACRED_CITADEL_INITIAL_MANPOWER: 25,
+  SACRED_CITADEL_GROWTH_BONUS: 1.2,
+  KOTH_TARGET_SECONDS: 90,
+  KOTH_DECAY_PER_SEC: 0.7,
   AUTO_SUPPLY_INTERVAL: 3.2,
   AUTO_SUPPLY_MIN_MILITARY: 10,
   AUTO_SUPPLY_RATIO: 0.5,

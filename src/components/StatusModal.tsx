@@ -1,4 +1,5 @@
-import type { GameOutcome, GamePhase, MatchStats } from '../game/types';
+import { FACTIONS } from '../game/constants';
+import type { FactionId, GameMode, GameOutcome, GamePhase, MatchStats } from '../game/types';
 import type { TimelapseData } from '../hooks/useGameController';
 import { RoyalTitleCrown, StoneBrassStud, StoneCornerVine } from './HudOrnaments';
 import { TimelapseCanvas } from './TimelapseCanvas';
@@ -6,6 +7,8 @@ import { TimelapseCanvas } from './TimelapseCanvas';
 interface StatusModalProps {
   phase: GamePhase;
   outcome: GameOutcome;
+  mode: GameMode;
+  kothWinnerId: Exclude<FactionId, -1> | null;
   stats: MatchStats;
   playerTerritories: number;
   totalTerritories: number;
@@ -25,6 +28,8 @@ function formatDuration(seconds: number): string {
 export function StatusModal({
   phase,
   outcome,
+  mode,
+  kothWinnerId,
   stats,
   playerTerritories,
   totalTerritories,
@@ -37,20 +42,29 @@ export function StatusModal({
 
   const isVictory = phase === 'gameover' && outcome === 'victory';
   const isDefeat = phase === 'gameover' && outcome === 'defeat';
+  const isKoth = mode === 'king_of_the_hill';
 
   const heading =
     phase === 'paused'
       ? 'نبرد متوقف شد'
       : isVictory
-        ? 'پیروزی مطلق!'
-        : 'سقوط امپراتوری';
+        ? isKoth && kothWinnerId === 0
+          ? 'تاج‌گذاری پیروزمندانه!'
+          : 'پیروزی مطلق!'
+        : isKoth && kothWinnerId !== null && kothWinnerId > 0
+          ? 'تاج از دست رفت!'
+          : 'سقوط امپراتوری';
 
   const subtitle =
     phase === 'paused'
       ? 'نقشه و نیروهای شما در حال انتظار هستند.'
       : isVictory
-        ? 'تمامی قلعه‌های قاره زیر پرچم امپراتوری سرخ متحد شدند.'
-        : 'آخرین دژ شما تسخیر شد. با استراتژی تازه دوباره حمله کنید.';
+        ? isKoth && kothWinnerId === 0
+          ? 'قلعه مرکزی مقدس را در مجموع ۹۰ ثانیه حفظ کردید و بر قاره تاج‌گذاری نمودید.'
+          : 'تمامی قلعه‌های قاره زیر پرچم امپراتوری سرخ متحد شدند.'
+        : isKoth && kothWinnerId !== null && kothWinnerId > 0
+          ? `${FACTIONS[kothWinnerId].name} پیش از شما قلعه مرکزی مقدس را ۹۰ ثانیه در اختیار داشت.`
+          : 'آخرین دژ شما تسخیر شد. با استراتژی تازه دوباره حمله کنید.';
 
   return (
     <div

@@ -48,7 +48,7 @@ export function MobileCommandBar({
   const ownerColor =
     sel === null
       ? '#64748b'
-      : sel.owner === -1
+      : !sel.isScouted || sel.owner === -1
         ? NEUTRAL_STYLE.color
         : FACTIONS[sel.owner].color;
   const ratioPct = Math.round(hud.sendRatio * 100);
@@ -79,9 +79,13 @@ export function MobileCommandBar({
           </div>
           {sel ? (
             <div className="mt-0.5 flex items-center justify-between gap-1.5 text-[10px] text-[#9fb0c6]">
-              <span className="font-num font-bold text-white">{Math.floor(sel.military)}</span>
+              <span className="font-num font-bold text-white">
+                {sel.isScouted ? Math.floor(sel.military) : '؟'}
+              </span>
               <span className="text-[#475569]">/</span>
-              <span className="font-num text-[#d6b472]">{Math.floor(sel.manpower)}</span>
+              <span className="font-num text-[#d6b472]">
+                {sel.isScouted ? Math.floor(sel.manpower) : '؟'}
+              </span>
               <span className="truncate text-[9px] text-[#94a3b8]">{BIOMES[sel.biome].name}</span>
             </div>
           ) : (
@@ -161,9 +165,14 @@ export function MobileCommandBar({
             const isMaxed = level >= MAX_BUILDING_LEVEL;
             const nextCost = sel !== null ? getNextBuildingCost(sel, type) : cfg.levelCosts[0];
             const needsCoast = type === 'port' && sel !== null && !sel.isCoastal;
+            const isSacredBlocked = sel !== null && sel.isSacredCitadel;
             const canAfford =
-              isPlayerOwned && sel !== null && nextCost !== null && sel.military >= nextCost;
-            const disabled = !isPlayerOwned || isMaxed || needsCoast || !canAfford;
+              isPlayerOwned &&
+              !isSacredBlocked &&
+              sel !== null &&
+              nextCost !== null &&
+              sel.military >= nextCost;
+            const disabled = !isPlayerOwned || isSacredBlocked || isMaxed || needsCoast || !canAfford;
 
             return (
               <button

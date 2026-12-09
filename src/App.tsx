@@ -75,6 +75,7 @@ export default function App() {
         data-testid="map-stage"
         data-seed={game.hud.mapSeed}
         data-preset={game.hud.mapPreset}
+        data-mode={game.hud.mode}
         data-speed={game.gameSpeed}
         data-player-territories={game.hud.playerTerritories}
         data-selected-id={game.hud.selectedId ?? ''}
@@ -148,9 +149,11 @@ export default function App() {
         <TitleOverlay
           difficulty={game.hud.difficulty}
           mapPreset={game.hud.mapPreset}
+          mode={game.hud.mode}
           isShortLandscape={viewport.isShortLandscape}
           onSelectDifficulty={game.handleSelectDifficulty}
           onSelectMapPreset={game.handleSelectMapPreset}
+          onSelectMode={game.handleSelectMode}
           onStart={game.handleStartFromTitle}
           onPreviewNewMap={game.handlePreviewNewMap}
         />
@@ -171,6 +174,8 @@ export default function App() {
       <StatusModal
         phase={game.hud.phase}
         outcome={game.hud.outcome}
+        mode={game.hud.mode}
+        kothWinnerId={game.hud.kothWinnerId}
         stats={game.hud.stats}
         playerTerritories={game.hud.playerTerritories}
         totalTerritories={game.hud.totalTerritories}

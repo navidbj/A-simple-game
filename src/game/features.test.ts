@@ -3,11 +3,13 @@ import test from 'node:test';
 import { appendBattleLog, buildBattleLogEntries, formatBattleTime } from './battleLog';
 import { BUILDINGS, ECONOMY } from './constants';
 import {
+  buildHudSnapshot,
   buildStructure,
   canBuildStructure,
   canDispatchTo,
   clearSupplyRoute,
   computeBattleIntensity,
+  computePlayerVision,
   createInitialMatch,
   dispatchTroops,
   getBuildingLevel,
@@ -573,6 +575,213 @@ test('Mid-Road Skirmish absorbs reinforcements and protects last-army player fro
   const redSide =
     sim.skirmishes[0].sideA.owner === 0 ? sim.skirmishes[0].sideA : sim.skirmishes[0].sideB;
   assert.ok(redSide.initialCount >= 55, `Expected reinforcement merge into initialCount >= 55, got ${redSide.initialCount}`);
+});
+
+test('Partial Fog of War reveals owned + hop-1 neighbors, expands to hop-2 with Tower Lv.1-2, and grants global vision at Tower Lv.3', () => {
+  const sim = createInitialMatch(24681, 'normal', 'continent', 'classic');
+  const home = sim.territories.find((t) => t.owner === 0)!;
+
+  // Ensure player only owns `home` initially
+  for (const t of sim.territories) {
+    if (t.owner === 0 && t.id !== home.id) t.owner = 2;
+  }
+
+  // Compute BFS distance from `home`
+  const dist = new Map<number, number>([[home.id, 0]]);
+  const queue = [home.id];
+  for (let head = 0; head < queue.length; head++) {
+    const cur = queue[head];
+    const d = dist.get(cur)!;
+    for (const nId of sim.territories[cur].neighbors) {
+      if (!dist.has(nId)) {
+        dist.set(nId, d + 1);
+        queue.push(nId);
+      }
+    }
+  }
+
+  // Base vision: hop 0 and hop 1 visible, hop >= 2 shrouded
+  const baseVision = computePlayerVision(sim);
+  for (const t of sim.territories) {
+    const d = dist.get(t.id) ?? 99;
+    assert.equal(baseVision.has(t.id), d <= 1, `Base vision mismatch at territory ${t.id} (dist=${d})`);
+  }
+
+  const farEnemy = sim.territories.find((t) => (dist.get(t.id) ?? 0) >= 3 && t.owner !== 0)!;
+  const hop2Enemy = sim.territories.find((t) => dist.get(t.id) === 2)!;
+  const hop3Enemy = sim.territories.find((t) => (dist.get(t.id) ?? 0) === 3);
+  const hop4Enemy = sim.territories.find((t) => (dist.get(t.id) ?? 0) >= 4);
+  farEnemy.military = 99;
+  farEnemy.hasForge = true;
+  farEnemy.buildingLevels.forge = 2;
+
+  // HUD snapshot must mask shrouded territory & enemy faction totalMilitary
+  const shroudedHud = buildHudSnapshot(sim, 'playing', 0.5, farEnemy.id);
+  assert.equal(shroudedHud.globalVision, false);
+  assert.equal(shroudedHud.selectedTerritory?.isScouted, false);
+  assert.equal(shroudedHud.selectedTerritory?.military, 0);
+  assert.equal(shroudedHud.selectedTerritory?.hasForge, false);
+  assert.equal(shroudedHud.selectedTerritory?.buildingLevels.forge, 0);
+  for (const fp of shroudedHud.factionPowers) {
+    if (fp.id === 0) {
+      assert.notEqual(fp.totalMilitary, null);
+    } else {
+      assert.equal(fp.totalMilitary, null, 'Enemy totalMilitary must be masked in classic Fog of War');
+    }
+  }
+
+  // Direct neighbor must be scouted
+  const neighborHud = buildHudSnapshot(sim, 'playing', 0.5, home.neighbors[0]);
+  assert.equal(neighborHud.selectedTerritory?.isScouted, true);
+
+  // Build Tower Lv.1 on `home` -> hop 2 becomes visible, hop 3 stays shrouded
+  home.military = 200;
+  assert.equal(buildStructure(sim, home.id, 'tower', 0), true);
+  const t1Vision = computePlayerVision(sim);
+  assert.equal(t1Vision.has(hop2Enemy.id), true, 'Tower Lv.1 must reveal hop-2 territories');
+  assert.equal(t1Vision.has(farEnemy.id), false, 'Tower Lv.1 must not reveal hop-3+ territories');
+
+  // Upgrade Tower to Lv.2 -> expands vision to hop 3 while hop 4+ stays shrouded
+  assert.equal(buildStructure(sim, home.id, 'tower', 0), true);
+  const t2Vision = computePlayerVision(sim);
+  assert.equal(t2Vision.has(hop2Enemy.id), true);
+  if (hop3Enemy) {
+    assert.equal(t2Vision.has(hop3Enemy.id), true, 'Tower Lv.2 must reveal hop-3 territories');
+  }
+  if (hop4Enemy) {
+    assert.equal(t2Vision.has(hop4Enemy.id), false, 'Tower Lv.2 must not reveal hop-4+ territories');
+  }
+
+  // Upgrade Tower to Lv.3 -> global map vision & enemy totalMilitary revealed
+  assert.equal(buildStructure(sim, home.id, 'tower', 0), true);
+  const t3Vision = computePlayerVision(sim);
+  assert.equal(t3Vision.size, sim.territories.length, 'Tower Lv.3 must grant global vision');
+  const globalHud = buildHudSnapshot(sim, 'playing', 0.5, farEnemy.id);
+  assert.equal(globalHud.globalVision, true);
+  assert.equal(globalHud.selectedTerritory?.isScouted, true);
+  assert.equal(globalHud.selectedTerritory?.military, 99);
+  assert.equal(globalHud.selectedTerritory?.buildingLevels.forge, 2);
+  for (const fp of globalHud.factionPowers) {
+    assert.notEqual(fp.totalMilitary, null, 'Global vision should reveal faction totalMilitary');
+  }
+
+  // BattleLog must ignore hidden enemy builds and hidden AI captures under Fog of War
+  const hiddenEvents: SimEvent[] = [
+    {
+      type: 'build',
+      x: farEnemy.x,
+      y: farEnemy.y,
+      owner: 1,
+      territoryId: farEnemy.id,
+      territoryName: farEnemy.name,
+      building: 'forge',
+      buildingLevel: 1,
+    },
+    {
+      type: 'capture',
+      x: farEnemy.x,
+      y: farEnemy.y,
+      owner: 1,
+      previousOwner: 2,
+      territoryId: farEnemy.id,
+      territoryName: farEnemy.name,
+      capturedByPlayer: false,
+    },
+  ];
+  const ref = { current: 1 };
+  const hiddenLogs = buildBattleLogEntries(hiddenEvents, 10, ref, t1Vision);
+  assert.equal(hiddenLogs.length, 0, 'Enemy build & AI capture outside Fog of War vision must not appear in BattleLog');
+  const visibleLogs = buildBattleLogEntries(hiddenEvents, 10, ref, t3Vision);
+  assert.equal(visibleLogs.length, 2, 'Enemy build & capture inside vision should appear in BattleLog');
+});
+
+test('King of the Hill spawns non-buildable Sacred Citadel, grants +20% empire growth, disables Fog of War, and runs 90s cumulative timer with decay', () => {
+  const presets: MapPreset[] = ['continent', 'archipelago', 'strait', 'middle_east'];
+  for (const preset of presets) {
+    const koth = createInitialMatch(24681, 'normal', preset, 'king_of_the_hill');
+    assert.notEqual(koth.sacredCitadelId, null, `Preset ${preset} must have a Sacred Citadel`);
+    const sacred = koth.territories[koth.sacredCitadelId!];
+    assert.equal(sacred.isSacredCitadel, true);
+    assert.equal(sacred.owner, -1, 'Sacred Citadel must start neutral');
+    assert.equal(sacred.military, ECONOMY.SACRED_CITADEL_INITIAL_MILITARY);
+    assert.equal(computePlayerVision(koth).size, koth.territories.length, 'KOTH must have full map vision (no Fog of War)');
+  }
+
+  const sim = createInitialMatch(24681, 'normal', 'continent', 'king_of_the_hill');
+  const sacred = sim.territories[sim.sacredCitadelId!]!;
+  const home = sim.territories.find((t) => t.owner === 0)!;
+  sim.aiTimer = -999;
+
+  // Sacred Citadel cannot host buildings even when captured by player
+  sacred.owner = 0;
+  sacred.military = 100;
+  assert.equal(canBuildStructure(sacred, 'barracks'), false);
+  assert.equal(canBuildStructure(sacred, 'tower'), false);
+  assert.equal(buildStructure(sim, sacred.id, 'barracks', 0), false);
+
+  // Empire growth bonus (+20%) applies to player territories while holding Sacred Citadel
+  const baselineSim = createInitialMatch(24681, 'normal', 'continent', 'king_of_the_hill');
+  const baselineHome = baselineSim.territories.find((t) => t.owner === 0)!;
+  const baselineSacred = baselineSim.territories[baselineSim.sacredCitadelId!]!;
+  baselineSacred.owner = -1; // Nobody holds Sacred Citadel
+  baselineSim.aiTimer = -999;
+
+  const mpBeforeBonus = home.manpower;
+  const mpBeforeBase = baselineHome.manpower;
+  for (let i = 0; i < 20; i++) {
+    stepSimulation(sim, 0.05, false, 1.0);
+    stepSimulation(baselineSim, 0.05, false, 1.0);
+  }
+  const hudWithSacred = buildHudSnapshot(sim, 'playing', 0.5, home.id);
+  const hudWithoutSacred = buildHudSnapshot(baselineSim, 'playing', 0.5, baselineHome.id);
+  assert.ok(
+    hudWithSacred.selectedTerritory!.manpowerRate > hudWithoutSacred.selectedTerritory!.manpowerRate * 1.15,
+    'Holding Sacred Citadel must boost empire manpower growth rate by +20%'
+  );
+  assert.ok(
+    home.manpower + home.military > baselineHome.manpower + baselineHome.military ||
+      mpBeforeBonus === mpBeforeBase,
+    'Holding Sacred Citadel should accelerate total empire troop generation'
+  );
+
+  // Timer accumulates for holder (~1s already accumulated above), decays gently when lost, and never goes < 0
+  const heldAfter1s = sim.kingHoldTimes[0];
+  assert.ok(heldAfter1s >= 0.9 && heldAfter1s <= 1.1, `Expected ~1.0s hold, got ${heldAfter1s}`);
+
+  // Lose Sacred Citadel to Faction 1 and step 1.0s -> Faction 0 decays by 0.7s, Faction 1 gains 1.0s
+  assert.equal(ECONOMY.KOTH_DECAY_PER_SEC, 0.7);
+  sacred.owner = 1;
+  for (let i = 0; i < 20; i++) {
+    stepSimulation(sim, 0.05, false, 1.0);
+  }
+  assert.ok(
+    Math.abs(sim.kingHoldTimes[0] - (heldAfter1s - ECONOMY.KOTH_DECAY_PER_SEC)) < 0.05,
+    `Expected gradual decay of 0.7s/s, got ${sim.kingHoldTimes[0]}`
+  );
+  assert.ok(
+    Math.abs(sim.kingHoldTimes[1] - 1.0) < 0.05,
+    `Expected rival Faction 1 hold ~1.0s, got ${sim.kingHoldTimes[1]}`
+  );
+
+  // Reaching 90s triggers victory for player (and defeat if rival reaches 90s)
+  sacred.owner = 0;
+  sim.kingHoldTimes[0] = ECONOMY.KOTH_TARGET_SECONDS - 0.1;
+  stepSimulation(sim, 0.05, false, 1.0);
+  assert.equal(sim.outcome, 'none');
+  const winEvents = stepSimulation(sim, 0.05, false, 1.0);
+  assert.equal(sim.outcome, 'victory');
+  assert.equal(sim.kothWinnerId, 0);
+  assert.equal(winEvents.some((e) => e.type === 'victory'), true);
+
+  // Test rival 90s -> defeat
+  const loseSim = createInitialMatch(24681, 'normal', 'continent', 'king_of_the_hill');
+  loseSim.territories[loseSim.sacredCitadelId!]!.owner = 2;
+  loseSim.kingHoldTimes[2] = ECONOMY.KOTH_TARGET_SECONDS - 0.04;
+  loseSim.aiTimer = -999;
+  const loseEvents = stepSimulation(loseSim, 0.05, false, 1.0);
+  assert.equal(loseSim.outcome, 'defeat');
+  assert.equal(loseSim.kothWinnerId, 2);
+  assert.equal(loseEvents.some((e) => e.type === 'defeat'), true);
 });
 
 

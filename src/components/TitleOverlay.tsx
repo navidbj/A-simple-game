@@ -1,26 +1,31 @@
-import { DIFFICULTIES, MAP_PRESETS } from '../game/constants';
-import type { Difficulty, MapPreset } from '../game/types';
+import { DIFFICULTIES, GAME_MODES, MAP_PRESETS } from '../game/constants';
+import type { Difficulty, GameMode, MapPreset } from '../game/types';
 import { CitadelCrestSvg, MapDiceIcon } from './GameIcons';
 
 interface TitleOverlayProps {
   difficulty: Difficulty;
   mapPreset: MapPreset;
+  mode: GameMode;
   isShortLandscape?: boolean;
   onSelectDifficulty: (d: Difficulty) => void;
   onSelectMapPreset: (p: MapPreset) => void;
+  onSelectMode: (m: GameMode) => void;
   onStart: () => void;
   onPreviewNewMap: () => void;
 }
 
 const DIFF_LIST: Difficulty[] = ['normal', 'hard', 'master'];
 const PRESET_LIST: MapPreset[] = ['continent', 'archipelago', 'strait', 'middle_east'];
+const MODE_LIST: GameMode[] = ['classic', 'king_of_the_hill'];
 
 export function TitleOverlay({
   difficulty,
   mapPreset,
+  mode,
   isShortLandscape = false,
   onSelectDifficulty,
   onSelectMapPreset,
+  onSelectMode,
   onStart,
   onPreviewNewMap,
 }: TitleOverlayProps) {
@@ -47,6 +52,37 @@ export function TitleOverlay({
 
           {/* Controls Column */}
           <div className="col-span-8 flex flex-col gap-2">
+            {/* Game Mode Row */}
+            <div>
+              <div className="text-[10px] text-[#a3b1c6] mb-1">حالت نبرد</div>
+              <div
+                role="group"
+                aria-label="انتخاب حالت بازی"
+                className="grid grid-cols-2 gap-1 p-0.5 bg-[#0b1220] border-2 border-[#26344a]"
+              >
+                {MODE_LIST.map((key) => {
+                  const cfg = GAME_MODES[key];
+                  const active = mode === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      data-mode-option={key}
+                      onClick={() => onSelectMode(key)}
+                      aria-pressed={active}
+                      className={`py-1 px-2 text-[10px] font-bold transition-colors truncate cursor-pointer ${
+                        active
+                          ? 'bg-[#c99846] text-[#0c1320]'
+                          : 'text-[#cbd5e1] hover:text-white hover:bg-[#19253a]'
+                      }`}
+                    >
+                      {cfg.label} · {cfg.shortTag}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Map Preset Row */}
             <div>
               <div className="text-[10px] text-[#a3b1c6] mb-1">نقشه نبرد</div>
@@ -161,9 +197,48 @@ export function TitleOverlay({
           فتح قلمرو
         </h1>
 
-        <p className="mt-2 text-xs md:text-sm text-[#b8c4d4] max-w-md leading-relaxed">
-          ۶ کشور رقیب در نقشه پیکسلی — دژ و بندرگاه بسازید، خطوط تأمین برقرار کنید و لشکریان خود را از مرزها بگذرانید.
+        <p className="mt-2 text-xs md:text-sm text-[#b8c4d4] max-w-md leading-relaxed text-pretty">
+          ۶ کشور رقیب در نقشه پیکسلی؛ دژ و بندرگاه بسازید، خطوط تأمین برقرار کنید و لشکریان خود را از مرزها بگذرانید.
         </p>
+
+        {/* Game Mode Selector */}
+        <div className="w-full mt-4">
+          <div className="text-xs font-medium text-[#a3b1c6] mb-1.5">
+            انتخاب حالت نبرد
+          </div>
+          <div
+            role="group"
+            aria-label="انتخاب حالت بازی"
+            className="grid grid-cols-2 gap-1.5 p-1 bg-[#0b1220] border-2 border-[#26344a]"
+          >
+            {MODE_LIST.map((key) => {
+              const cfg = GAME_MODES[key];
+              const active = mode === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  data-mode-option={key}
+                  onClick={() => onSelectMode(key)}
+                  aria-pressed={active}
+                  className={`py-2 px-3 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 cursor-pointer flex flex-col items-center gap-0.5 ${
+                    active
+                      ? 'bg-[#c99846] text-[#0c1320]'
+                      : 'text-[#cbd5e1] hover:text-white hover:bg-[#19253a]'
+                  }`}
+                >
+                  <span className="truncate max-w-full">{cfg.label}</span>
+                  <span className={`text-[10px] font-medium ${active ? 'text-[#0c1320]/80' : 'text-[#94a3b8]'}`}>
+                    {cfg.shortTag}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1.5 text-[11px] text-[#94a3b8] text-pretty">
+            {GAME_MODES[mode].description}
+          </p>
+        </div>
 
         {/* Map Preset Selector */}
         <div className="w-full mt-4">

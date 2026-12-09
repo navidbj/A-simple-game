@@ -15,6 +15,7 @@ import type {
   Difficulty,
   FactionId,
   FactionPowerEntry,
+  GameMode,
   GameOutcome,
   GamePhase,
   GameSimulation,
@@ -30,15 +31,25 @@ import type {
 export function createInitialMatch(
   seed: number,
   difficulty: Difficulty,
-  preset: MapPreset = 'continent'
+  preset: MapPreset = 'continent',
+  mode: GameMode = 'classic'
 ): GameSimulation {
-  const { map, territories } = generateOrganicMap(seed, TERRITORY_COUNT, preset);
+  const { map, territories, sacredCitadelId } = generateOrganicMap(
+    seed,
+    TERRITORY_COUNT,
+    preset,
+    mode
+  );
   return {
     seed,
     preset,
+    mode,
     difficulty,
     map,
     territories,
+    sacredCitadelId,
+    kingHoldTimes: [0, 0, 0, 0, 0, 0],
+    kothWinnerId: null,
     troops: [],
     nextTroopId: 1,
     skirmishes: [],
@@ -220,7 +231,7 @@ export function isBuildingBuilt(
 }
 
 export function canBuildStructure(t: Territory, building: BuildingType): boolean {
-  if (t.owner === -1) return false;
+  if (t.owner === -1 || t.isSacredCitadel) return false;
   const nextCost = getNextBuildingCost(t, building);
   if (nextCost === null) return false;
   if (building === 'port' && !t.isCoastal) return false;
@@ -683,6 +694,7 @@ function resolveTroopArrival(
       fromX: troop.viaX,
       fromY: troop.viaY,
       owner: troop.owner,
+      territoryId: target.id,
       amount: troop.count,
       isElite: troop.isElite,
     });
@@ -705,6 +717,7 @@ function resolveTroopArrival(
         fromX: troop.viaX,
         fromY: troop.viaY,
         owner: target.owner,
+        territoryId: target.id,
         amount: blocked,
       });
     }
@@ -722,6 +735,7 @@ function resolveTroopArrival(
       fromX: troop.viaX,
       fromY: troop.viaY,
       owner: troop.owner,
+      territoryId: target.id,
       amount: Math.round(effectiveAttack),
       isElite: troop.isElite,
     });
@@ -836,6 +850,28 @@ export function evaluateAI(sim: GameSimulation, events: SimEvent[], demoMode = f
     }
   }
 
+  // BFS distance from Sacred Citadel in King of the Hill mode
+  const distToSacred = new Int16Array(sim.territories.length).fill(-1);
+  let sacredHolder: FactionId = -1;
+  if (sim.mode === 'king_of_the_hill' && sim.sacredCitadelId !== null) {
+    const sacred = sim.territories[sim.sacredCitadelId];
+    if (sacred) {
+      sacredHolder = sacred.owner;
+      distToSacred[sacred.id] = 0;
+      const sQueue: number[] = [sacred.id];
+      for (let head = 0; head < sQueue.length; head++) {
+        const cur = sQueue[head];
+        const nd = distToSacred[cur] + 1;
+        for (const nId of sim.territories[cur].neighbors) {
+          if (distToSacred[nId] === -1) {
+            distToSacred[nId] = nd;
+            sQueue.push(nId);
+          }
+        }
+      }
+    }
+  }
+
   for (const t of sim.territories) {
     if (t.owner === -1) continue;
     if (!demoMode && t.owner === 0) continue;
@@ -912,16 +948,32 @@ export function evaluateAI(sim: GameSimulation, events: SimEvent[], demoMode = f
       }
     }
 
-    // 2. Interior Supply Lines: Route troops strictly closer to the frontline
+    // 2. Interior Supply Lines: Route troops strictly closer to the frontline (or Sacred Citadel in KOTH)
     if (!isFrontline && friendlyNeighbors.length > 0 && t.military > 24) {
       const myDist = distToFront[t.id];
       const closerAllies = friendlyNeighbors.filter(
         (f) => distToFront[f.id] >= 0 && distToFront[f.id] < myDist
       );
       if (closerAllies.length > 0) {
-        closerAllies.sort((a, b) => a.military - b.military);
+        closerAllies.sort((a, b) => {
+          if (sim.mode === 'king_of_the_hill' && sim.sacredCitadelId !== null) {
+            const da = distToSacred[a.id];
+            const db = distToSacred[b.id];
+            if (da !== db && da >= 0 && db >= 0) return da - db;
+          }
+          return a.military - b.military;
+        });
         dispatchTroops(sim, t.id, closerAllies[0].id, 0.65, t.owner, events);
       }
+      continue;
+    }
+
+    // In KOTH, avoid recklessly emptying the Sacred Citadel unless heavily fortified
+    if (
+      sim.mode === 'king_of_the_hill' &&
+      t.id === sim.sacredCitadelId &&
+      safeMilitary < 46
+    ) {
       continue;
     }
 
@@ -936,6 +988,7 @@ export function evaluateAI(sim: GameSimulation, events: SimEvent[], demoMode = f
       let bestTarget: Territory | null = null;
       let bestScore = -Infinity;
       const myAttackMult = ECONOMY.FORGE_ATTACK_MULTIPLIERS[getBuildingLevel(t, 'forge')];
+      const mySacredDist = distToSacred[t.id];
 
       for (const n of enemyNeighbors) {
         const defMult = getEffectiveDefenseMultiplier(n);
@@ -947,6 +1000,9 @@ export function evaluateAI(sim: GameSimulation, events: SimEvent[], demoMode = f
         if (personality === 'aggressor') threshold *= 0.9;
         if (personality === 'fortifier') threshold *= 1.12;
         if (n.owner === -1 && personality === 'expander') threshold *= 0.85;
+        if (sim.mode === 'king_of_the_hill' && n.id === sim.sacredCitadelId) {
+          threshold *= 0.9;
+        }
 
         if (advantage < threshold) continue;
 
@@ -958,6 +1014,14 @@ export function evaluateAI(sim: GameSimulation, events: SimEvent[], demoMode = f
         }
         if (personality === 'opportunist' && n.owner >= 0 && (counts.get(n.owner) ?? 0) <= 2) {
           score += 22;
+        }
+        if (sim.mode === 'king_of_the_hill' && sim.sacredCitadelId !== null) {
+          if (n.id === sim.sacredCitadelId) {
+            const holderTime = sacredHolder >= 0 ? (sim.kingHoldTimes[sacredHolder] ?? 0) : 0;
+            score += 52 + (holderTime >= 40 ? 30 : 0);
+          } else if (mySacredDist >= 0 && distToSacred[n.id] >= 0 && distToSacred[n.id] < mySacredDist) {
+            score += 22;
+          }
         }
         score += rng() * 6;
 
@@ -1087,6 +1151,8 @@ function createRoadSkirmish(
     y,
     owner: troopAB.owner,
     previousOwner: troopBA.owner,
+    territoryId: nodeA,
+    targetId: nodeB,
     amount: Math.round(troopAB.count + troopBA.count),
   });
   return skirmish;
@@ -1176,6 +1242,8 @@ function stepRoadSkirmishes(sim: GameSimulation, dt: number, events: SimEvent[])
         x: sk.x,
         y: sk.y,
         owner: sk.sideA.owner,
+        territoryId: sk.nodeA,
+        targetId: sk.nodeB,
         amount: prevA - nextA,
         isElite: sk.sideA.isElite,
         fromX: sk.facingLeftA ? 1 : -1,
@@ -1188,6 +1256,8 @@ function stepRoadSkirmishes(sim: GameSimulation, dt: number, events: SimEvent[])
         x: sk.x,
         y: sk.y,
         owner: sk.sideB.owner,
+        territoryId: sk.nodeA,
+        targetId: sk.nodeB,
         amount: prevB - nextB,
         isElite: sk.sideB.isElite,
         fromX: sk.facingLeftA ? -1 : 1,
@@ -1239,7 +1309,24 @@ function stepRoadSkirmishes(sim: GameSimulation, dt: number, events: SimEvent[])
   }
 }
 
+export function findKothWinner(sim: GameSimulation): Exclude<FactionId, -1> | null {
+  if (sim.mode !== 'king_of_the_hill') return null;
+  for (let f = 0; f < 6; f++) {
+    if (sim.kingHoldTimes[f] >= ECONOMY.KOTH_TARGET_SECONDS) {
+      return f as Exclude<FactionId, -1>;
+    }
+  }
+  return null;
+}
+
 export function checkGameOutcome(sim: GameSimulation): GameOutcome {
+  if (sim.mode === 'king_of_the_hill') {
+    const kothWinner = findKothWinner(sim);
+    if (kothWinner !== null) {
+      return kothWinner === 0 ? 'victory' : 'defeat';
+    }
+  }
+
   let playerOwned = 0;
   const total = sim.territories.length;
   for (const t of sim.territories) {
@@ -1253,7 +1340,56 @@ export function checkGameOutcome(sim: GameSimulation): GameOutcome {
   return 'none';
 }
 
-export function computeFactionPowers(sim: GameSimulation): FactionPowerEntry[] {
+/** Computes the set of territories currently visible to the player under Partial Fog of War */
+export function computePlayerVision(sim: GameSimulation): Set<number> {
+  if (sim.mode !== 'classic') {
+    return new Set(sim.territories.map((t) => t.id));
+  }
+
+  for (const t of sim.territories) {
+    if (t.owner === 0 && getBuildingLevel(t, 'tower') >= 3) {
+      return new Set(sim.territories.map((all) => all.id));
+    }
+  }
+
+  const byId = new Map<number, Territory>();
+  for (const t of sim.territories) {
+    byId.set(t.id, t);
+  }
+
+  const visible = new Set<number>();
+  for (const t of sim.territories) {
+    if (t.owner !== 0) continue;
+    const towerLvl = getBuildingLevel(t, 'tower');
+    const maxDepth = towerLvl >= 2 ? 3 : towerLvl === 1 ? 2 : 1;
+
+    const visited = new Map<number, number>([[t.id, 0]]);
+    const queue: number[] = [t.id];
+    visible.add(t.id);
+
+    for (let head = 0; head < queue.length; head++) {
+      const curId = queue[head];
+      const depth = visited.get(curId)!;
+      if (depth >= maxDepth) continue;
+
+      const cur = byId.get(curId);
+      if (!cur) continue;
+      for (const nId of cur.neighbors) {
+        visible.add(nId);
+        if (!visited.has(nId)) {
+          visited.set(nId, depth + 1);
+          queue.push(nId);
+        }
+      }
+    }
+  }
+  return visible;
+}
+
+export function computeFactionPowers(
+  sim: GameSimulation,
+  maskEnemyFog = false
+): FactionPowerEntry[] {
   const map = new Map<number, FactionPowerEntry>();
   for (const f of FACTIONS) {
     map.set(f.id, {
@@ -1261,25 +1397,29 @@ export function computeFactionPowers(sim: GameSimulation): FactionPowerEntry[] {
       name: f.shortName,
       color: f.color,
       territories: 0,
-      totalMilitary: 0,
+      totalMilitary: maskEnemyFog && f.id !== 0 ? null : 0,
     });
   }
   for (const t of sim.territories) {
     if (t.owner >= 0) {
       const entry = map.get(t.owner)!;
       entry.territories += 1;
-      entry.totalMilitary += Math.floor(t.military);
+      if (entry.totalMilitary !== null) {
+        entry.totalMilitary += Math.floor(t.military);
+      }
     }
   }
   for (const tr of sim.troops) {
     const entry = map.get(tr.owner);
-    if (entry) entry.totalMilitary += Math.floor(tr.count);
+    if (entry && entry.totalMilitary !== null) {
+      entry.totalMilitary += Math.floor(tr.count);
+    }
   }
   for (const sk of sim.skirmishes) {
     const eA = map.get(sk.sideA.owner);
-    if (eA) eA.totalMilitary += Math.floor(sk.sideA.count);
+    if (eA && eA.totalMilitary !== null) eA.totalMilitary += Math.floor(sk.sideA.count);
     const eB = map.get(sk.sideB.owner);
-    if (eB) eB.totalMilitary += Math.floor(sk.sideB.count);
+    if (eB && eB.totalMilitary !== null) eB.totalMilitary += Math.floor(sk.sideB.count);
   }
   return Array.from(map.values());
 }
@@ -1289,6 +1429,7 @@ export interface AttackPreview {
   rawAttackPower: number;
   isFriendly: boolean;
   isNaval: boolean;
+  isUnknownTarget: boolean;
   effectiveAttack: number;
   defenderMilitary: number;
   willConquer: boolean;
@@ -1320,6 +1461,7 @@ export function previewAttackOutcome(
       rawAttackPower: sendAmount,
       isFriendly: true,
       isNaval: check.isNaval,
+      isUnknownTarget: false,
       effectiveAttack: sendAmount,
       defenderMilitary: Math.floor(to.military),
       willConquer: false,
@@ -1332,6 +1474,22 @@ export function previewAttackOutcome(
     ECONOMY.FORGE_ATTACK_MULTIPLIERS[getBuildingLevel(from, 'forge')] *
     (check.isNaval ? ECONOMY.PORT_NAVAL_ATTACK_MULTIPLIERS[getBuildingLevel(from, 'port')] : 1.0);
   const rawAttackPower = sendAmount * attackMult;
+
+  if (sim.mode === 'classic' && from.owner === 0 && !computePlayerVision(sim).has(toId)) {
+    return {
+      sendAmount,
+      rawAttackPower,
+      isFriendly: false,
+      isNaval: check.isNaval,
+      isUnknownTarget: true,
+      effectiveAttack: rawAttackPower,
+      defenderMilitary: 0,
+      willConquer: false,
+      advantageRatio: 1,
+      defenseBonusPct: 0,
+    };
+  }
+
   const defenseMult = getEffectiveDefenseMultiplier(to);
   const effectiveAttack = rawAttackPower * defenseMult;
   const defenderMilitary = to.military;
@@ -1342,6 +1500,7 @@ export function previewAttackOutcome(
     rawAttackPower,
     isFriendly: false,
     isNaval: check.isNaval,
+    isUnknownTarget: false,
     effectiveAttack,
     defenderMilitary,
     willConquer: effectiveAttack > defenderMilitary,
@@ -1476,10 +1635,19 @@ export function stepSimulation(
   }
 
   // 1. Update Territory Economy (Biome + Mine Manpower Growth & Barracks Conversion)
+  const sacredHolderId: FactionId =
+    sim.mode === 'king_of_the_hill' && sim.sacredCitadelId !== null
+      ? (sim.territories[sim.sacredCitadelId]?.owner ?? -1)
+      : -1;
+
   for (const t of sim.territories) {
     if (t.owner === -1) continue;
-    const growthBonus = t.owner === 0 ? 1.0 : diff.aiGrowthBonus;
-    const rates = getTerritoryRates(t, growthBonus);
+    const baseBonus = t.owner === 0 ? 1.0 : diff.aiGrowthBonus;
+    const sacredBonus =
+      sacredHolderId >= 0 && t.owner === sacredHolderId
+        ? ECONOMY.SACRED_CITADEL_GROWTH_BONUS
+        : 1.0;
+    const rates = getTerritoryRates(t, baseBonus * sacredBonus);
 
     if (t.manpower < rates.maxManpower) {
       t.manpower = Math.min(rates.maxManpower, t.manpower + dt * rates.manpowerRate);
@@ -1569,17 +1737,36 @@ export function stepSimulation(
     }
   }
 
+  // 4b. King of the Hill Sacred Citadel cumulative timer with gradual decay
+  if (!demoMode && sim.mode === 'king_of_the_hill' && sim.sacredCitadelId !== null) {
+    const holder = sim.territories[sim.sacredCitadelId]?.owner ?? -1;
+    for (let f = 0; f < 6; f++) {
+      if (f === holder) {
+        sim.kingHoldTimes[f] = Math.min(
+          ECONOMY.KOTH_TARGET_SECONDS,
+          sim.kingHoldTimes[f] + dt
+        );
+      } else if (sim.kingHoldTimes[f] > 0) {
+        sim.kingHoldTimes[f] = Math.max(
+          0,
+          sim.kingHoldTimes[f] - dt * ECONOMY.KOTH_DECAY_PER_SEC
+        );
+      }
+    }
+  }
+
   // 5. Victory / Defeat Check (active gameplay only)
   if (!demoMode) {
     const outcome = checkGameOutcome(sim);
     if (outcome !== 'none' && sim.outcome === 'none') {
       sim.outcome = outcome;
+      sim.kothWinnerId = findKothWinner(sim);
       recordTimelapseSnapshot(sim, true);
       events.push({
         type: outcome,
         x: sim.map.width * 0.5,
         y: sim.map.height * 0.5,
-        owner: 0,
+        owner: sim.kothWinnerId ?? 0,
       });
     }
   }
@@ -1615,40 +1802,62 @@ export function buildHudSnapshot(
     if (sk.sideB.owner === 0) playerMilitary += Math.floor(sk.sideB.count);
   }
 
+  const visible = computePlayerVision(sim);
+  const globalVision = sim.territories.length > 0 && visible.size === sim.territories.length;
+  const sacredHolderId: FactionId =
+    sim.mode === 'king_of_the_hill' && sim.sacredCitadelId !== null
+      ? (sim.territories[sim.sacredCitadelId]?.owner ?? -1)
+      : -1;
+
   let selectedTerritory: HudSnapshot['selectedTerritory'] = null;
   if (sel) {
-    const bonus = sel.owner <= 0 ? 1.0 : DIFFICULTIES[sim.difficulty].aiGrowthBonus;
-    const rates = getTerritoryRates(sel, bonus);
+    const isScouted = visible.has(sel.id);
+    const baseBonus = sel.owner <= 0 ? 1.0 : DIFFICULTIES[sim.difficulty].aiGrowthBonus;
+    const sacredBonus =
+      sacredHolderId >= 0 && sel.owner === sacredHolderId
+        ? ECONOMY.SACRED_CITADEL_GROWTH_BONUS
+        : 1.0;
+    const rates = getTerritoryRates(sel, baseBonus * sacredBonus);
     const friendlyNeighborCount = sel.neighbors.filter(
       (nId) => sim.territories[nId]?.owner === sel.owner
     ).length;
     const supplyTarget =
-      sel.supplyTargetId !== null ? sim.territories[sel.supplyTargetId] ?? null : null;
+      isScouted && sel.supplyTargetId !== null ? sim.territories[sel.supplyTargetId] ?? null : null;
 
     selectedTerritory = {
       id: sel.id,
       name: sel.name,
       biome: sel.biome,
       owner: sel.owner,
-      manpower: sel.manpower,
-      maxManpower: rates.maxManpower,
-      military: sel.military,
-      manpowerRate: rates.manpowerRate,
-      conversionRate: rates.netMilitaryPerSec,
-      hasBarracks: sel.hasBarracks,
-      hasTower: sel.hasTower,
-      hasMine: sel.hasMine,
-      hasForge: sel.hasForge,
-      hasPort: sel.hasPort,
-      buildingLevels: {
-        barracks: getBuildingLevel(sel, 'barracks'),
-        tower: getBuildingLevel(sel, 'tower'),
-        mine: getBuildingLevel(sel, 'mine'),
-        forge: getBuildingLevel(sel, 'forge'),
-        port: getBuildingLevel(sel, 'port'),
-      },
+      isScouted,
+      isSacredCitadel: sel.isSacredCitadel,
+      manpower: isScouted ? sel.manpower : 0,
+      maxManpower: isScouted ? rates.maxManpower : 0,
+      military: isScouted ? sel.military : 0,
+      manpowerRate: isScouted ? rates.manpowerRate : 0,
+      conversionRate: isScouted ? rates.netMilitaryPerSec : 0,
+      hasBarracks: isScouted ? sel.hasBarracks : false,
+      hasTower: isScouted ? sel.hasTower : false,
+      hasMine: isScouted ? sel.hasMine : false,
+      hasForge: isScouted ? sel.hasForge : false,
+      hasPort: isScouted ? sel.hasPort : false,
+      buildingLevels: isScouted
+        ? {
+            barracks: getBuildingLevel(sel, 'barracks'),
+            tower: getBuildingLevel(sel, 'tower'),
+            mine: getBuildingLevel(sel, 'mine'),
+            forge: getBuildingLevel(sel, 'forge'),
+            port: getBuildingLevel(sel, 'port'),
+          }
+        : {
+            barracks: 0,
+            tower: 0,
+            mine: 0,
+            forge: 0,
+            port: 0,
+          },
       isCoastal: sel.isCoastal,
-      shieldTimer: sel.shieldTimer,
+      shieldTimer: isScouted ? sel.shieldTimer : 0,
       neighborCount: sel.neighbors.length,
       friendlyNeighborCount,
       supplyTargetId: supplyTarget ? supplyTarget.id : null,
@@ -1661,6 +1870,13 @@ export function buildHudSnapshot(
     outcome: sim.outcome,
     difficulty: sim.difficulty,
     mapPreset: sim.preset,
+    mode: sim.mode,
+    globalVision,
+    sacredCitadelId: sim.sacredCitadelId,
+    sacredHolderId,
+    kingHoldTimes: [...sim.kingHoldTimes],
+    kothTargetSeconds: ECONOMY.KOTH_TARGET_SECONDS,
+    kothWinnerId: sim.kothWinnerId,
     sendRatio,
     selectedId,
     selectedTerritory,
@@ -1673,7 +1889,7 @@ export function buildHudSnapshot(
     playerMilitary,
     playerManpower,
     elapsedSeconds: sim.stats.elapsedSeconds,
-    factionPowers: computeFactionPowers(sim),
+    factionPowers: computeFactionPowers(sim, sim.mode === 'classic' && !globalVision),
     stats: { ...sim.stats },
     mapSeed: sim.seed,
   };

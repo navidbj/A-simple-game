@@ -56,9 +56,11 @@ export const BottomCommandDock = memo(function BottomCommandDock({
   const ownerMeta =
     sel === null
       ? null
-      : sel.owner === -1
-        ? { name: NEUTRAL_STYLE.name, color: NEUTRAL_STYLE.color }
-        : { name: FACTIONS[sel.owner].shortName, color: FACTIONS[sel.owner].color };
+      : !sel.isScouted
+        ? { name: 'سرزمین مه‌گرفته', color: NEUTRAL_STYLE.color }
+        : sel.owner === -1
+          ? { name: NEUTRAL_STYLE.name, color: NEUTRAL_STYLE.color }
+          : { name: FACTIONS[sel.owner].shortName, color: FACTIONS[sel.owner].color };
   const biomeMeta = sel ? BIOMES[sel.biome] : null;
   const ratioPct = Math.round(hud.sendRatio * 100);
 
@@ -115,8 +117,13 @@ export const BottomCommandDock = memo(function BottomCommandDock({
                             compact ? 'text-[11px]' : 'text-sm'
                           }`}
                         >
-                          {sel.name}
+                          {sel.isSacredCitadel ? `👑 ${sel.name}` : sel.name}
                         </span>
+                        {sel.isSacredCitadel && !compact && (
+                          <span className="px-1 py-0.5 bg-[#78350f]/90 border border-[#fde047]/60 text-[9px] font-black text-[#fef08a] shrink-0">
+                            تاج‌گاه +۲۰٪
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
@@ -160,51 +167,73 @@ export const BottomCommandDock = memo(function BottomCommandDock({
                     </div>
 
                     {/* Live Military + Manpower + Defense Readouts */}
-                    <div
-                      className={`mt-1 flex items-center justify-between gap-2 ${
-                        compact ? 'text-[10px]' : 'text-xs'
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-1 text-[#fef3c7] font-num font-black">
-                        <RedSwordPixelIcon className="w-3.5 h-3.5 shrink-0" />
-                        <span>{Math.floor(sel.military)}</span>
-                        {!compact && sel.owner !== -1 && (
-                          <span className="text-[10px] text-[#86efac] font-bold">
-                            +{sel.conversionRate.toFixed(1)}/ث
+                    {sel.isScouted ? (
+                      <>
+                        <div
+                          className={`mt-1 flex items-center justify-between gap-2 ${
+                            compact ? 'text-[10px]' : 'text-xs'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-1 text-[#fef3c7] font-num font-black">
+                            <RedSwordPixelIcon className="w-3.5 h-3.5 shrink-0" />
+                            <span>{Math.floor(sel.military)}</span>
+                            {!compact && sel.owner !== -1 && (
+                              <span className="text-[10px] text-[#86efac] font-bold">
+                                +{sel.conversionRate.toFixed(1)}/ث
+                              </span>
+                            )}
                           </span>
-                        )}
-                      </span>
 
-                      <span className="inline-flex items-center gap-1.5 font-num text-[#cbd5e1]">
-                        {sel.shieldTimer > 0 && (
-                          <span className="text-[10px] font-bold text-[#7dd3fc]">
-                            سپر {Math.ceil(sel.shieldTimer)}ث
+                          <span className="inline-flex items-center gap-1.5 font-num text-[#cbd5e1]">
+                            {sel.shieldTimer > 0 && (
+                              <span className="text-[10px] font-bold text-[#7dd3fc]">
+                                سپر {Math.ceil(sel.shieldTimer)}ث
+                              </span>
+                            )}
+                            <span>
+                              <span className="text-[#fde68a] font-bold">
+                                {Math.floor(sel.manpower)}
+                              </span>
+                              <span className="text-[10px] text-[#94a3b8]">/{sel.maxManpower}</span>
+                            </span>
                           </span>
-                        )}
-                        <span>
-                          <span className="text-[#fde68a] font-bold">
-                            {Math.floor(sel.manpower)}
-                          </span>
-                          <span className="text-[10px] text-[#94a3b8]">/{sel.maxManpower}</span>
-                        </span>
-                      </span>
-                    </div>
+                        </div>
 
-                    {/* Crisp Pixel Manpower Capacity Bar */}
-                    <div className="mt-1 h-1.5 w-full bg-[#151820] border border-black/80 overflow-hidden">
-                      <div
-                        className="h-full transition-[width] duration-200"
-                        style={{
-                          width: `${Math.min(100, (sel.manpower / sel.maxManpower) * 100)}%`,
-                          backgroundColor:
-                            sel.shieldTimer > 0
-                              ? '#38bdf8'
-                              : sel.hasBarracks
-                                ? '#facc15'
-                                : '#d6b472',
-                        }}
-                      />
-                    </div>
+                        {/* Crisp Pixel Manpower Capacity Bar */}
+                        <div className="mt-1 h-1.5 w-full bg-[#151820] border border-black/80 overflow-hidden">
+                          <div
+                            className="h-full transition-[width] duration-200"
+                            style={{
+                              width: `${Math.min(100, (sel.manpower / sel.maxManpower) * 100)}%`,
+                              backgroundColor:
+                                sel.shieldTimer > 0
+                                  ? '#38bdf8'
+                                  : sel.hasBarracks
+                                    ? '#facc15'
+                                    : '#d6b472',
+                            }}
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div
+                          className={`mt-1 flex items-center justify-between gap-2 ${
+                            compact ? 'text-[10px]' : 'text-xs'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-1 text-[#94a3b8] font-num font-black">
+                            <RedSwordPixelIcon className="w-3.5 h-3.5 shrink-0 opacity-60" />
+                            <span>؟</span>
+                          </span>
+                          <span className="text-[10px] font-bold text-[#94a3b8] truncate">
+                            خارج از محدوده دید
+                          </span>
+                          <span className="font-num font-bold text-[#94a3b8]">؟</span>
+                        </div>
+                        <div className="mt-1 h-1.5 w-full bg-[#151820] border border-black/80 overflow-hidden" />
+                      </>
+                    )}
                   </>
                 ) : (
                   <div className="text-center py-1">
@@ -387,19 +416,25 @@ export const BottomCommandDock = memo(function BottomCommandDock({
                 const isMaxed = level >= MAX_BUILDING_LEVEL;
                 const nextCost = sel !== null ? getNextBuildingCost(sel, type) : cfg.levelCosts[0];
                 const needsCoast = type === 'port' && sel !== null && !sel.isCoastal;
+                const isSacredBlocked = sel !== null && sel.isSacredCitadel;
                 const canAfford =
-                  isPlayerOwned && sel !== null && nextCost !== null && sel.military >= nextCost;
-                const disabled = !isPlayerOwned || isMaxed || needsCoast || !canAfford;
+                  isPlayerOwned &&
+                  !isSacredBlocked &&
+                  sel !== null &&
+                  nextCost !== null &&
+                  sel.military >= nextCost;
+                const disabled = !isPlayerOwned || isSacredBlocked || isMaxed || needsCoast || !canAfford;
 
                 // Live affordability progress meter when saving up for next tier
                 const affordProgress =
-                  isPlayerOwned && sel !== null && nextCost !== null && !isMaxed && !needsCoast
+                  isPlayerOwned && !isSacredBlocked && sel !== null && nextCost !== null && !isMaxed && !needsCoast
                     ? Math.min(100, Math.max(0, (sel.military / nextCost) * 100))
                     : 0;
 
                 const currentTierName = level > 0 ? cfg.levelNames[level - 1] : cfg.name;
-                const tooltipEffect =
-                  level === 3
+                const tooltipEffect = isSacredBlocked
+                  ? 'قلعه مرکزی مقدس غیرقابل ساخت‌وساز است'
+                  : level === 3
                     ? `حداکثر سطح ۳ ★ · ${cfg.levelEffects[2]}`
                     : level === 1 || level === 2
                       ? `ارتقا به ${cfg.levelNames[level]} (${nextCost} نظامی) · ${cfg.levelEffects[level]}`

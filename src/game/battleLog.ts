@@ -15,7 +15,8 @@ export function formatBattleTime(seconds: number): string {
 export function buildBattleLogEntries(
   events: SimEvent[],
   elapsedSeconds: number,
-  nextIdRef: { current: number }
+  nextIdRef: { current: number },
+  visibleIds?: Set<number>
 ): BattleLogEntry[] {
   const created: BattleLogEntry[] = [];
   const timeText = formatBattleTime(elapsedSeconds);
@@ -26,6 +27,15 @@ export function buildBattleLogEntries(
     const castleName = ev.territoryName ?? 'قلعه';
 
     if (ev.type === 'capture') {
+      if (
+        visibleIds &&
+        !ev.capturedByPlayer &&
+        ev.previousOwner !== 0 &&
+        ev.territoryId !== undefined &&
+        !visibleIds.has(ev.territoryId)
+      ) {
+        continue;
+      }
       const viaSea = ev.isNaval ? ' (یورش دریایی)' : '';
       if (ev.capturedByPlayer) {
         created.push({
@@ -71,6 +81,14 @@ export function buildBattleLogEntries(
         });
       }
     } else if (ev.type === 'build' && ev.building) {
+      if (
+        visibleIds &&
+        ev.owner !== 0 &&
+        ev.territoryId !== undefined &&
+        !visibleIds.has(ev.territoryId)
+      ) {
+        continue;
+      }
       // Log player buildings and notable enemy mines/forges/ports without spamming
       if (
         ev.owner === 0 ||
