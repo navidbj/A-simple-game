@@ -987,84 +987,231 @@ const ELITE_SHIP_FRAME_B = [
   '..CC.......CC...',
 ];
 
-// 5. Pixel-Art Terrain Props (Trees, Pines, Mountains, Wheat)
+// 5. Painterly 16-bit Pixel-Art Terrain Props (Layered Woodlands, Alpine Massifs, Grounded Isometric Farms, Billowing Clouds)
 const PINE_GRID = [
-  '....K....',
-  '...KLK...',
-  '..KLLGK..',
-  '.KLLGGGK.',
-  '..KGGDK..',
-  '.KLLGGGK.',
-  'KLLGGGGDK',
-  '.KKGDDKK.',
-  '...KBK...',
-  '...KBK...',
-  '..KKKKK..',
+  '......k......',
+  '.....kLk.....',
+  '....kLLGk....',
+  '....kLGGk....',
+  '...kLLGGDk...',
+  '..kLLGGGDk...',
+  '...kGGDDk....',
+  '..kLLGGGDk...',
+  '.kLLGGGGDDk..',
+  '..kGGGDDDk...',
+  '.kLLGGGGDDk..',
+  'kLLGGGGGDDDk.',
+  '.kkGGDDDDkk..',
+  '....kBBk.....',
+  '...skBBks....',
+  '...ssssss....',
+];
+
+const PINE_CLUSTER_GRID = [
+  '.....k.............',
+  '....kLk............',
+  '...kLLGk......k....',
+  '..kLLGGDk....kLk...',
+  '...kGGDk....kLLGk..',
+  '..kLLGGDk..kLLGGDk.',
+  '.kLLGGGDDk..kGGDk..',
+  '..kGGGDDk..kLLGGDk.',
+  '.kLLGGGGDkkLLGGGDDk',
+  'kLLGGGGGDDkGGGDDDk.',
+  '.kkGGDDDDkLLGGGGDDk',
+  '...kBBk..kLLGGGGDDk',
+  '..skBBks..kkGGDDkk.',
+  '..ssssss.....kBBk..',
+  '............skBBks.',
+  '............ssssss.',
 ];
 
 const OAK_GRID = [
-  '...KKKK...',
-  '.KKLLGGKK.',
-  'KLLLGGGGGK',
-  'KLLGGGGGDK',
-  'KLGGGGDDDK',
-  '.KKGDDDKK.',
-  '...KBBK...',
-  '...KBBK...',
-  '..KKKKKK..',
+  '....kkkkkk....',
+  '..kkLLLGGkkk..',
+  '.kLLLLGGGGGGk.',
+  'kLLLGGGGGGGDGk',
+  'kLLGGGGGGDDDDk',
+  'kLGGGGGGDDDDDk',
+  '.kGGGGDDDDDDk.',
+  '..kkkDDDDkkk..',
+  '.....kBBk.....',
+  '.....kBBk.....',
+  '....skBBks....',
+  '...ssssssss...',
 ];
 
-const MOUNTAIN_GRID = [
-  '......KK......',
-  '.....KWWK.....',
-  '....KWWLLK....',
-  '...KWWLLSSK...',
-  '..KLLSSSDDDK..',
-  '.KLSSSSDDDDDK.',
-  'KSSSDDDDDDDDDK',
-  'KKKKKKKKKKKKKK',
+// 5a. Three Organic Painterly Alpine Mountain Variants (soft earthy/mossy foothills, zero flat black bottom edge)
+const MOUNTAIN_MASSIF_GRID = [
+  '.........oo...............',
+  '........oWWo..............',
+  '.......oWWWWo.............',
+  '......oWWWWWIo............',
+  '.....oWWWWWWIIo...........',
+  '....oWWLLWWWIISo..........',
+  '...oLLLLRWWISSSDo.........',
+  '..oLLLRRLLISSSDDDo..oo....',
+  '..oLLRRLLSSSDDDDDooWWWo...',
+  '.oLLRRRLSSSDDDDDDoWWLIIo..',
+  '.oLRRRLLSSSDDDDDDLLLSSDo..',
+  'oLLRRLLSSSDDDDDDLLSSDDDDo.',
+  'oLRRLLSSSDDDDDDKLLSSDDDDo.',
+  'eLRLLSSSDDDDDDDLLSSDDDDDe.',
+  'meLLESSSDDDDDeLLLSSDDDmem.',
+  '.memeeEDDDeeemeeEDDDeeee..',
+  '..smemememss..ssmememms...',
 ];
 
-const WHEAT_GRID = [
-  '.Y..Y..Y.',
-  '.G.YG.YG.',
-  'YG.YG.YGY',
-  '.D.DD.DD.',
+const MOUNTAIN_CRAG_GRID = [
+  '..........oo..........',
+  '.........oWWo.........',
+  '........oWWWWo........',
+  '.......oWWWWWTo.......',
+  '......oWWWWWWITo......',
+  '.....oWWLLWWIISo......',
+  '....oLLLRWWISSSDo.....',
+  '...oLLRRLLISSSDDDo....',
+  '..oLLRRRLSSSDDDDDDo...',
+  '..oLRRRLLSSSDDDDDDo...',
+  '.oLLRRLLSSSDDDDDDDDo..',
+  '.oLRRLLSSSDDDDDDDDDo..',
+  'eLLRLLSSSDDDDDDDDDDe..',
+  'meLLESSSDDDDDDDDDmem..',
+  '.memeeEDDDDDDDeemee...',
+  '..ssmemememememess....',
 ];
 
-// 5b. Tall Stately Persian Cypress Tree (سرو)
+const MOUNTAIN_RIDGE_GRID = [
+  '......oo...........oo.....',
+  '.....oWWo.........oWWo....',
+  '....oWWWWo.......oWWWWo...',
+  '...oWWWWWIo.....oWWWWIIo..',
+  '..oWWLLWWIISo..oWWLWWISSo.',
+  '.oLLLRRLLSSSDooLLLRLLSSSDo',
+  '.oLLRRLLSSSDDDLLRRLLSSSDDo',
+  'oLLRRRLSSSDDDDLLRLLSSSDDDo',
+  'oLRRRLLSSSDDDLLRRLLSSSDDDo',
+  'eLLRLLSSSDDDDLLRLLSSSDDDDe',
+  'meLLESSSDDDDDLLESSSDDDDmem',
+  '.memeeEDDDeeemeeEDDDeeee..',
+  '..ssmememess..ssmememss...',
+];
+
+// 5b. Three Grounded 2:1 Isometric Agricultural Farm Plots (soft natural soil edges, crisp tilled crop rows)
+const FARM_GOLDEN_WHEAT_GRID = [
+  '..........eeeee...........',
+  '........eeYYYYGee.........',
+  '......eeYYGGYYYYGee.......',
+  '....eeYYYYGGYYYYGGYee.....',
+  '..eeYYGGYYYYGGYYYYGGYee...',
+  '.eYYYYGGYYYYGGYYYYGGYYYe..',
+  '.eGGYYYYGGYYYYGGYYYYGGGe..',
+  '..eeYYYYGGYYYYGGYYYYGee...',
+  '....eeGGYYYYGGYYYYGGYee...',
+  '......eeYYYYGGYYYYGGGe....',
+  '........eeGGYYYYGGYYee....',
+  '..........eeYYYYGGee......',
+  '............eeeeee........',
+];
+
+const FARM_GREEN_CROPS_GRID = [
+  '..........ttttt...........',
+  '........ttLLGGLtt.........',
+  '......ttLLDDLLGGLtt.......',
+  '....ttLLGGDDLLGGDDLtt.....',
+  '..ttLLDDLLGGDDLLGGDDLtt...',
+  '.tLLGGDDLLGGDDLLGGDDLLGt..',
+  '.tDDLLGGDDLLGGDDLLGGDDDt..',
+  '..ttLLGGDDLLGGDDLLGGDtt...',
+  '....ttDDLLGGDDLLGGDDLtt...',
+  '......ttLLGGDDLLGGDDDt....',
+  '........ttDDLLGGDDLLtt....',
+  '..........ttLLGGDDtt......',
+  '............tttttt........',
+];
+
+const FARM_HARVEST_PATCH_GRID = [
+  '..........eeeee...........',
+  '........eeYYHYYee.........',
+  '......eeYYHHHHYYYee.......',
+  '....eeYYGGYYYYGGYee.......',
+  '..eeYYYYGGYYYYGGYYtt......',
+  '.eYYGGYYYYGGYYYYGGDDtt....',
+  '.eGGYYYYGGYYYYGGLLGGDDtt..',
+  '..eeYYYYGGYYYYDDLLGGDDLLt.',
+  '....eeGGYYYYGGLLGGDDLLGGt.',
+  '......eeYYYYDDLLGGDDLLDtt.',
+  '........eeGGLLGGDDLLDtt...',
+  '..........ttDDLLGGDtt.....',
+  '............ttttttt.......',
+];
+
+// 5c. Tall Stately Persian Cypress Tree (سرو)
 const CYPRESS_GRID = [
-  '...K...',
-  '..KLK..',
-  '..KGLK.',
-  '.KLLGK.',
-  '.KLGGK.',
-  '.KLGGDK',
-  '.KGGDDK',
-  '.KGGDDK',
-  '..KGDDK',
-  '..KDDK.',
-  '...KBK.',
-  '...KBK.',
-  '..KKKK.',
-  '.......',
+  '....k....',
+  '...kLk...',
+  '...kGLk..',
+  '..kLLGk..',
+  '..kLGGk..',
+  '..kLGGDk.',
+  '..kGGDDk.',
+  '..kGGDDk.',
+  '...kGDDk.',
+  '...kDDk..',
+  '....kBk..',
+  '...skBks.',
+  '...sssss.',
 ];
 
-// 5c. Graceful Date Palm Tree (for Middle East & tropical shores)
+// 5d. Graceful Date Palm Tree (for Middle East & tropical shores)
 const PALM_GRID = [
-  '...KK..KK...',
-  '.KKLLKKLLKK.',
-  'KLLGGKKGGLLK',
-  '.KK.KYYK.KK.',
-  '...KKBBKK...',
-  '..K..KBK..K.',
-  '.....KDK....',
-  '....KBK.....',
-  '....KDK.....',
-  '...KBK......',
-  '...KDK......',
-  '..KKKKK.....',
-  '............',
+  '...kk..kk....',
+  '.kkLLkkLLkk..',
+  'kLLGGkkGGLLk.',
+  '.kk.kYYk.kk..',
+  '...kkBBkk....',
+  '..k..kBk..k..',
+  '.....kDk.....',
+  '....kBk......',
+  '....kDk......',
+  '...kBk.......',
+  '...kDk.......',
+  '..skBks......',
+  '..sssss......',
+];
+
+// 5e. Hand-Crafted Organic 16-Bit Billowing Coastal Cumulus Clouds
+const CLOUD_WIDE_GRID = [
+  '..............mmmmmm..................',
+  '...........mmmWWWWWWmmm...............',
+  '.........mmWWWWWWWWWWWWmm.............',
+  '.......mmWWWWWWWWWWWWWWWWmm...mmmm....',
+  '.....mmWWWWWWWWWWWWWWWWWWWWmmWWWWWWmm.',
+  '...mmWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWm',
+  '..mWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWm',
+  '.mWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWCm',
+  'mWWWWWWWWWWWWWWWWWCCCWWWWWWWWWWWWWCCCm',
+  'mWWCCCCCCCCWWWWCCCCCCCCCCWWWWWWCCCCCCm',
+  '.mCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCm.',
+  '..mCCCSSSSCCCCCCCCCCSSSSSCCCCCCCCSSm..',
+  '...mmSSSSSSCCCCCCCCSSSSSSSCCCCCSSmm...',
+  '.....mmmmSSSSSSSSSSSSSSSSSSSSSmmm.....',
+  '.........mmmmmmmmmmmmmmmmmmmmm........',
+];
+
+const CLOUD_PUFF_GRID = [
+  '.........mmmmm............',
+  '.......mmWWWWWmm..........',
+  '.....mmWWWWWWWWWmm........',
+  '...mmWWWWWWWWWWWWWmm......',
+  '..mWWWWWWWWWWWWWWWWWmm....',
+  '.mWWWWWWWWWWWWWWWWWWWWm...',
+  'mWWWWWWWWWWWWWWWWWWWWWCm..',
+  'mWWWCCCCCCWWWWWCCCCCCCCCm.',
+  '.mCCCCCCCCCCCCCCCCCCCCCCm.',
+  '..mCCSSSSSCCCCCCCSSSSCCm..',
+  '...mmSSSSSSSSSSSSSSSSmm...',
+  '.....mmmmmmmmmmmmmmmm.....',
 ];
 
 // 5d. Spinning Fertile Plain Windmill (Static Tower + 2-Frame Sails)
@@ -1231,11 +1378,17 @@ export class PixelSpriteAtlas {
   public forge: HTMLCanvasElement;
   public forgeLevels: readonly [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement];
   public pine: HTMLCanvasElement;
+  public pineCluster: HTMLCanvasElement;
   public oak: HTMLCanvasElement;
   public cypress: HTMLCanvasElement;
   public palm: HTMLCanvasElement;
   public mountain: HTMLCanvasElement;
+  public mountainVariants: readonly [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement];
+  public mountainVariantsFlipped: readonly [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement];
   public wheat: HTMLCanvasElement;
+  public wheatVariants: readonly [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement];
+  public cloudWide: HTMLCanvasElement;
+  public cloudPuff: HTMLCanvasElement;
   public windmillBase: HTMLCanvasElement;
   public windmillSailA: HTMLCanvasElement;
   public windmillSailB: HTMLCanvasElement;
@@ -1306,52 +1459,96 @@ export class PixelSpriteAtlas {
     ];
     this.forge = this.forgeLevels[0];
 
-    this.pine = bakeSprite(PINE_GRID, {
-      K: '#0d1a14',
-      L: '#47a35a',
-      G: '#25703e',
-      D: '#17472a',
-      B: '#5c3b20',
-    });
+    const pinePalette: PaletteMap = {
+      k: '#1c3820',
+      L: '#78c958',
+      G: '#449440',
+      D: '#255e2c',
+      B: '#704928',
+      s: 'rgba(18, 36, 20, 0.34)',
+    };
+    this.pine = bakeSprite(PINE_GRID, pinePalette);
+    this.pineCluster = bakeSprite(PINE_CLUSTER_GRID, pinePalette);
 
     this.oak = bakeSprite(OAK_GRID, {
-      K: '#111d13',
-      L: '#63b856',
-      G: '#35853b',
-      D: '#1f5427',
-      B: '#6b4423',
+      k: '#1d381d',
+      L: '#8cd45e',
+      G: '#509e42',
+      D: '#2c682b',
+      B: '#784e27',
+      s: 'rgba(18, 36, 20, 0.32)',
     });
 
     this.cypress = bakeSprite(CYPRESS_GRID, {
-      K: '#0b1913',
-      L: '#4eb86c',
-      G: '#267846',
-      D: '#164c2d',
-      B: '#5c3b20',
+      k: '#1a3620',
+      L: '#6cc96e',
+      G: '#3a914e',
+      D: '#215e34',
+      B: '#6b4524',
+      s: 'rgba(18, 36, 20, 0.32)',
     });
 
     this.palm = bakeSprite(PALM_GRID, {
-      K: '#0e1b14',
-      L: '#65c458',
-      G: '#2d8a43',
-      Y: '#d97706',
-      B: '#9a683a',
-      D: '#6b4423',
+      k: '#1d361d',
+      L: '#82d662',
+      G: '#409e4c',
+      Y: '#e09122',
+      B: '#a87542',
+      D: '#734b26',
+      s: 'rgba(24, 34, 20, 0.30)',
     });
 
-    this.mountain = bakeSprite(MOUNTAIN_GRID, {
-      K: '#141923',
-      W: '#edf2f7',
-      L: '#9aa8ba',
-      S: '#677487',
-      D: '#3e4756',
-    });
+    const mountainPalette: PaletteMap = {
+      o: '#3e352e',
+      K: '#382f28',
+      W: '#f7f9fb',
+      I: '#dce6ef',
+      T: '#e8eff5',
+      L: '#c8b398',
+      R: '#a88f73',
+      S: '#7b6c60',
+      D: '#584c44',
+      E: '#7c7056',
+      e: 'rgba(116, 102, 74, 0.78)',
+      m: 'rgba(104, 122, 68, 0.62)',
+      s: 'rgba(42, 36, 28, 0.28)',
+    };
+    this.mountainVariants = [
+      bakeSprite(MOUNTAIN_MASSIF_GRID, mountainPalette),
+      bakeSprite(MOUNTAIN_CRAG_GRID, mountainPalette),
+      bakeSprite(MOUNTAIN_RIDGE_GRID, mountainPalette),
+    ];
+    this.mountainVariantsFlipped = [
+      bakeFlippedSprite(this.mountainVariants[0]),
+      bakeFlippedSprite(this.mountainVariants[1]),
+      bakeFlippedSprite(this.mountainVariants[2]),
+    ];
+    this.mountain = this.mountainVariants[0];
 
-    this.wheat = bakeSprite(WHEAT_GRID, {
-      Y: '#facc15',
-      G: '#ca8a04',
-      D: '#854d0e',
-    });
+    const farmPalette: PaletteMap = {
+      e: 'rgba(148, 122, 52, 0.56)',
+      Y: '#ebd06a',
+      G: '#c89e3c',
+      H: '#f8e69a',
+      t: 'rgba(84, 106, 46, 0.56)',
+      L: '#93c852',
+      D: '#648d36',
+    };
+    this.wheatVariants = [
+      bakeSprite(FARM_GOLDEN_WHEAT_GRID, farmPalette),
+      bakeSprite(FARM_GREEN_CROPS_GRID, farmPalette),
+      bakeSprite(FARM_HARVEST_PATCH_GRID, farmPalette),
+    ];
+    this.wheat = this.wheatVariants[0];
+
+    const cloudPalette: PaletteMap = {
+      W: 'rgba(255, 255, 255, 0.96)',
+      C: 'rgba(224, 238, 250, 0.92)',
+      S: 'rgba(174, 204, 228, 0.84)',
+      m: 'rgba(235, 246, 255, 0.44)',
+    };
+    this.cloudWide = bakeSprite(CLOUD_WIDE_GRID, cloudPalette);
+    this.cloudPuff = bakeSprite(CLOUD_PUFF_GRID, cloudPalette);
 
     this.windmillBase = bakeSprite(WINDMILL_BASE_GRID, {
       K: '#111722',

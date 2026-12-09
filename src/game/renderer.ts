@@ -70,9 +70,96 @@ function hexToRgb(hex: string): [number, number, number] {
 }
 
 const FACTION_LAND_RGB = FACTIONS.map((f) => hexToRgb(f.landFill));
+const FACTION_COLOR_RGB = FACTIONS.map((f) => hexToRgb(f.color));
 const FACTION_GLOW_RGB = FACTIONS.map((f) => hexToRgb(f.borderGlow));
 const NEUTRAL_LAND_RGB = hexToRgb(NEUTRAL_STYLE.landFill);
 const NEUTRAL_GLOW_RGB = hexToRgb(NEUTRAL_STYLE.borderGlow);
+
+export const BIOME_NATURAL_RGB: Record<Territory['biome'], [number, number, number]> = {
+  plain: [152, 186, 94],
+  fertile: [174, 198, 86],
+  forest: [94, 146, 72],
+  mountain: [176, 170, 158],
+};
+
+export const BIOME_ARID_RGB: Record<Territory['biome'], [number, number, number]> = {
+  plain: [198, 172, 118],
+  fertile: [164, 188, 98],
+  forest: [108, 142, 86],
+  mountain: [178, 152, 122],
+};
+
+/**
+ * Pure biome-first terrain color mixer: keeps natural terrain legible in province interiors
+ * while applying a crisp political tint wash (and vivid frontier bands near hostile borders).
+ */
+export function computeBiomePoliticalBase(
+  biome: Territory['biome'],
+  owner: number,
+  preset: GameSimulation['preset']
+): [number, number, number] {
+  const nat = preset === 'middle_east' ? BIOME_ARID_RGB[biome] : BIOME_NATURAL_RGB[biome];
+  let nr = nat[0];
+  let ng = nat[1];
+  let nb = nat[2];
+
+  if (preset === 'archipelago') {
+    ng = Math.min(255, ng + 10);
+    nb = Math.min(255, nb + 4);
+  } else if (preset === 'strait') {
+    nr = Math.max(0, nr - 4);
+    nb = Math.min(255, nb + 8);
+  }
+
+  if (owner === -1) {
+    // Untouched natural neutral province with a gentle parchment-olive grounding
+    const neutralWash = 0.16;
+    return [
+      Math.round(nr * (1 - neutralWash) + NEUTRAL_LAND_RGB[0] * neutralWash),
+      Math.round(ng * (1 - neutralWash) + NEUTRAL_LAND_RGB[1] * neutralWash),
+      Math.round(nb * (1 - neutralWash) + NEUTRAL_LAND_RGB[2] * neutralWash),
+    ];
+  }
+
+  // Owned province: 58% natural biome terrain + 42% faction identity wash
+  const fLand = FACTION_LAND_RGB[owner] ?? NEUTRAL_LAND_RGB;
+  const fColor = FACTION_COLOR_RGB[owner] ?? NEUTRAL_LAND_RGB;
+  const factionR = fLand[0] * 0.55 + fColor[0] * 0.45;
+  const factionG = fLand[1] * 0.55 + fColor[1] * 0.45;
+  const factionB = fLand[2] * 0.55 + fColor[2] * 0.45;
+  const wash = 0.42;
+  return [
+    Math.round(nr * (1 - wash) + factionR * wash),
+    Math.round(ng * (1 - wash) + factionG * wash),
+    Math.round(nb * (1 - wash) + factionB * wash),
+  ];
+}
+
+/**
+ * Pure anti-overlap vertical stagger solver for floating combat/upgrade texts.
+ * Ensures nearby simultaneous messages stack cleanly upward instead of colliding.
+ */
+export function resolveFloatingTextY(
+  x: number,
+  desiredY: number,
+  existing: ReadonlyArray<{ active: boolean; x: number; y: number }>
+): number {
+  let y = desiredY;
+  for (let slot = 0; slot < 4; slot++) {
+    let collides = false;
+    for (let i = 0; i < existing.length; i++) {
+      const other = existing[i];
+      if (!other.active) continue;
+      if (Math.abs(other.x - x) < 76 && Math.abs(other.y - y) < 16) {
+        collides = true;
+        break;
+      }
+    }
+    if (!collides) break;
+    y -= 16;
+  }
+  return Math.max(18, y);
+}
 
 // Classic 2x2 Bayer matrix for crisp 16-bit ordered pixel dithering
 const BAYER_2X2 = [
@@ -285,12 +372,14 @@ export class GameRenderer {
   public spawnFloatingText(x: number, y: number, text: string, color: string) {
     const f = this.texts[this.textCursor];
     this.textCursor = (this.textCursor + 1) % this.texts.length;
+    const targetX = x + (Math.random() - 0.5) * 12;
+    const targetY = resolveFloatingTextY(targetX, y - 22, this.texts);
     f.active = true;
-    f.x = x + (Math.random() - 0.5) * 14;
-    f.y = y - 18;
-    f.vy = -30;
+    f.x = targetX;
+    f.y = targetY;
+    f.vy = -28;
     f.life = 0;
-    f.maxLife = 1.1;
+    f.maxLife = 1.15;
     f.text = text;
     f.color = color;
   }
@@ -531,14 +620,22 @@ export class GameRenderer {
       }
       this.overlayCtx.restore();
 
-      // 4. Biome & Preset World Landmarks (Depth-Sorted)
+      // 4. Biome & Preset World Landmarks (Depth-Sorted with Grounded Variants)
+      const drawSoftShadow = (sx: number, sy: number, rx: number, ry: number, alpha = 0.24) => {
+        this.overlayCtx.save();
+        this.overlayCtx.fillStyle = `rgba(22, 32, 24, ${alpha})`;
+        this.overlayCtx.beginPath();
+        this.overlayCtx.ellipse(Math.round(sx), Math.round(sy), rx, ry, 0, 0, Math.PI * 2);
+        this.overlayCtx.fill();
+        this.overlayCtx.restore();
+      };
+
       for (const prop of props) {
         if (prop.kind === 'windmill') {
           const spr = this.atlas.windmillBase;
           const dw = spr.width * 2;
           const dh = spr.height * 2;
-          this.overlayCtx.fillStyle = 'rgba(10, 15, 25, 0.38)';
-          this.overlayCtx.fillRect(Math.round(prop.x - dw * 0.4), Math.round(prop.y + dh * 0.16), Math.round(dw * 0.8), 4);
+          drawSoftShadow(prop.x, prop.y + dh * 0.22, Math.round(dw * 0.42), 3.5, 0.26);
           this.overlayCtx.drawImage(spr, Math.round(prop.x - dw * 0.5), Math.round(prop.y - dh * 0.72), dw, dh);
           this.animatedWindmills.push({
             x: Math.round(prop.x),
@@ -552,8 +649,7 @@ export class GameRenderer {
           const spr = this.atlas.village;
           const dw = spr.width * 2;
           const dh = spr.height * 2;
-          this.overlayCtx.fillStyle = 'rgba(10, 15, 25, 0.38)';
-          this.overlayCtx.fillRect(Math.round(prop.x - dw * 0.45), Math.round(prop.y + dh * 0.18), Math.round(dw * 0.9), 4);
+          drawSoftShadow(prop.x, prop.y + dh * 0.22, Math.round(dw * 0.48), 4, 0.24);
           this.overlayCtx.drawImage(spr, Math.round(prop.x - dw * 0.5), Math.round(prop.y - dh * 0.65), dw, dh);
           this.animatedVillages.push({
             x: prop.x,
@@ -563,45 +659,57 @@ export class GameRenderer {
           continue;
         }
 
-        const sprite =
-          prop.kind === 'mountain'
-            ? this.atlas.mountain
-            : prop.kind === 'pine'
-              ? this.atlas.pine
-              : prop.kind === 'cypress'
-                ? this.atlas.cypress
-                : prop.kind === 'palm'
-                  ? this.atlas.palm
-                  : prop.kind === 'ruin'
-                    ? this.atlas.ruin
-                    : prop.kind === 'oasis'
-                      ? this.atlas.oasis
-                      : prop.kind === 'wheat'
-                        ? this.atlas.wheat
-                        : this.atlas.oak;
-        const scale =
-          prop.kind === 'mountain'
-            ? 2.4
-            : prop.kind === 'ruin' || prop.kind === 'oasis'
-              ? 2.0
-              : prop.kind === 'cypress' || prop.kind === 'palm'
-                ? 2.0
-                : 2.0;
+        const vIdx = Math.abs(prop.variant) % 3;
+        const flipBit = (Math.round(prop.x * 0.37 + prop.y * 0.23) & 1) === 1;
+        let sprite: HTMLCanvasElement;
+        let scale: number;
+        let anchorY = 0.72;
+
+        if (prop.kind === 'mountain') {
+          sprite = flipBit
+            ? this.atlas.mountainVariantsFlipped[vIdx]
+            : this.atlas.mountainVariants[vIdx];
+          scale = vIdx === 0 ? 1.95 : vIdx === 1 ? 1.85 : 1.8;
+          anchorY = 0.68;
+        } else if (prop.kind === 'wheat') {
+          sprite = this.atlas.wheatVariants[vIdx];
+          scale = 2.05;
+          anchorY = 0.52;
+        } else if (prop.kind === 'pine') {
+          sprite = vIdx === 0 ? this.atlas.pineCluster : this.atlas.pine;
+          scale = vIdx === 0 ? 1.65 : 1.72;
+          anchorY = 0.76;
+        } else if (prop.kind === 'cypress') {
+          sprite = this.atlas.cypress;
+          scale = 1.75;
+          anchorY = 0.76;
+        } else if (prop.kind === 'palm') {
+          sprite = this.atlas.palm;
+          scale = 1.85;
+          anchorY = 0.76;
+        } else if (prop.kind === 'ruin') {
+          sprite = this.atlas.ruin;
+          scale = 1.95;
+          anchorY = 0.68;
+        } else if (prop.kind === 'oasis') {
+          sprite = this.atlas.oasis;
+          scale = 2.0;
+          anchorY = 0.54;
+        } else {
+          sprite = this.atlas.oak;
+          scale = 1.68;
+          anchorY = 0.75;
+        }
+
         const dw = Math.round(sprite.width * scale);
         const dh = Math.round(sprite.height * scale);
-        if (prop.kind !== 'oasis') {
-          this.overlayCtx.fillStyle = 'rgba(10, 15, 25, 0.34)';
-          this.overlayCtx.fillRect(
-            Math.round(prop.x - dw * 0.35),
-            Math.round(prop.y + dh * 0.24),
-            Math.round(dw * 0.7),
-            3
-          );
+        if (prop.kind === 'ruin') {
+          drawSoftShadow(prop.x, prop.y + dh * 0.2, Math.round(dw * 0.42), 3.5, 0.22);
         }
         this.overlayCtx.drawImage(
           sprite,
           Math.round(prop.x - dw * 0.5),
-          Math.round(prop.y - dh * 0.65),
+          Math.round(prop.y - dh * anchorY),
           dw,
           dh
         );
@@ -686,43 +794,47 @@ export class GameRenderer {
           const smoothEdge = edgeRatio * edgeRatio * (3 - 2 * edgeRatio);
           const effectiveElev = elev * smoothEdge;
 
-          // 16-bit stepped turquoise/cobalt ocean with ordered Bayer dithering
+          // Sunlit 16-bit Mediterranean turquoise-cerulean ocean with ordered Bayer dithering
           const val = effectiveElev + dither * 5;
           if (val > 113) {
-            r = isArchipelago ? 132 : isMiddleEast ? 130 : 124;
-            g = isArchipelago ? 214 : isMiddleEast ? 204 : 198;
-            b = isArchipelago ? 222 : isMiddleEast ? 210 : 212;
+            // Crisp foaming sea-spray ring hugging golden beaches
+            r = isArchipelago ? 196 : isMiddleEast ? 194 : 188;
+            g = isArchipelago ? 238 : isMiddleEast ? 234 : 234;
+            b = isArchipelago ? 244 : isMiddleEast ? 238 : 242;
           } else if (val > 95) {
-            r = isArchipelago ? 34 : isMiddleEast ? 38 : isStrait ? 30 : 35;
-            g = isArchipelago ? 124 : isMiddleEast ? 114 : isStrait ? 88 : 98;
-            b = isArchipelago ? 148 : isMiddleEast ? 138 : isStrait ? 124 : 132;
+            // Luminous turquoise coastal shallows
+            r = isArchipelago ? 84 : isMiddleEast ? 88 : isStrait ? 78 : 86;
+            g = isArchipelago ? 188 : isMiddleEast ? 182 : isStrait ? 168 : 180;
+            b = isArchipelago ? 208 : isMiddleEast ? 200 : isStrait ? 194 : 204;
           } else if (val > 72) {
-            r = isArchipelago ? 20 : isStrait ? 19 : 22;
-            g = isArchipelago ? 78 : isStrait ? 56 : 64;
-            b = isArchipelago ? 112 : isStrait ? 88 : 98;
+            // Bright marine azure shelf
+            r = isArchipelago ? 54 : isStrait ? 50 : 56;
+            g = isArchipelago ? 142 : isStrait ? 124 : 134;
+            b = isArchipelago ? 180 : isStrait ? 164 : 176;
           } else if (val > 46) {
-            r = 15;
-            g = isArchipelago ? 48 : 42;
-            b = isArchipelago ? 80 : 72;
+            // Sunlit deep cerulean mid-sea
+            r = 40;
+            g = isArchipelago ? 106 : 98;
+            b = isArchipelago ? 152 : 144;
           } else {
-            // Transparent deep ocean — blends invisibly into full-viewport ocean & nautical grid
+            // Transparent deep cerulean — blends seamlessly into sunlit full-viewport ocean
             a = 0;
           }
 
-          // Apply 2.5D coastal water drop shadow directly under southern cliffs
+          // Subtle coastal water depth shadow beneath southern shorelines
           if (a > 0) {
             if (land1North) {
-              r = Math.round(r * 0.48);
-              g = Math.round(g * 0.52);
-              b = Math.round(b * 0.6);
-            } else if (land2North) {
               r = Math.round(r * 0.68);
-              g = Math.round(g * 0.72);
-              b = Math.round(b * 0.78);
+              g = Math.round(g * 0.74);
+              b = Math.round(b * 0.80);
+            } else if (land2North) {
+              r = Math.round(r * 0.82);
+              g = Math.round(g * 0.86);
+              b = Math.round(b * 0.90);
             } else if (land3North && (dither & 1) === 0) {
-              r = Math.round(r * 0.85);
-              g = Math.round(g * 0.87);
-              b = Math.round(b * 0.9);
+              r = Math.round(r * 0.92);
+              g = Math.round(g * 0.94);
+              b = Math.round(b * 0.96);
             }
           }
 
@@ -740,37 +852,10 @@ export class GameRenderer {
         } else {
           const terr = territories[cellId];
           const owner = getDisplayedOwner(cellId);
-          const base = owner === -1 ? NEUTRAL_LAND_RGB : FACTION_LAND_RGB[owner];
+          const fColor = owner === -1 ? NEUTRAL_LAND_RGB : FACTION_COLOR_RGB[owner];
           const glow = owner === -1 ? NEUTRAL_GLOW_RGB : FACTION_GLOW_RGB[owner];
 
-          let br = base[0];
-          let bg = base[1];
-          let bb = base[2];
-
-          // Subtle preset climate character (sun-baked warm plateau for Middle East, emerald archipelago, cool strait)
-          if (isMiddleEast) {
-            br = Math.min(255, br + 16);
-            bg = Math.min(255, bg + 9);
-            bb = Math.max(0, bb - 10);
-          } else if (isArchipelago) {
-            bg = Math.min(255, bg + 7);
-          } else if (isStrait) {
-            bb = Math.min(255, bb + 7);
-          }
-
-          if (terr.biome === 'fertile') {
-            br = Math.min(255, br + 15);
-            bg = Math.min(255, bg + 15);
-            bb = Math.max(0, bb - 9);
-          } else if (terr.biome === 'forest') {
-            br = Math.max(0, br - 9);
-            bg = Math.min(255, bg + 11);
-            bb = Math.max(0, bb - 4);
-          } else if (terr.biome === 'mountain') {
-            br = Math.min(255, br + 7);
-            bg = Math.min(255, bg + 9);
-            bb = Math.min(255, bb + 15);
-          }
+          const [br, bg, bb] = computeBiomePoliticalBase(terr.biome, owner, preset);
 
           const right = gx + 1 < cols ? cells[idx + 1] : -1;
           const down = gy + 1 < rows ? cells[idx + cols] : -1;
@@ -797,6 +882,13 @@ export class GameRenderer {
               (up >= 0 && up !== cellId && getDisplayedOwner(up) !== owner) ||
               (gx + 2 < cols && cells[idx + 2] >= 0 && cells[idx + 2] !== cellId && getDisplayedOwner(cells[idx + 2]) !== owner) ||
               (gy + 2 < rows && cells[idx + cols * 2] >= 0 && cells[idx + cols * 2] !== cellId && getDisplayedOwner(cells[idx + cols * 2]) !== owner));
+          const isEnemyOuterBand =
+            !isEnemyBorder &&
+            !isEnemyInnerRim &&
+            ((gx > 1 && cells[idx - 2] >= 0 && cells[idx - 2] !== cellId && getDisplayedOwner(cells[idx - 2]) !== owner) ||
+              (gy > 1 && cells[idx - cols * 2] >= 0 && cells[idx - cols * 2] !== cellId && getDisplayedOwner(cells[idx - cols * 2]) !== owner) ||
+              (gx + 3 < cols && cells[idx + 3] >= 0 && cells[idx + 3] !== cellId && getDisplayedOwner(cells[idx + 3]) !== owner) ||
+              (gy + 3 < rows && cells[idx + cols * 3] >= 0 && cells[idx + cols * 3] !== cellId && getDisplayedOwner(cells[idx + cols * 3]) !== owner));
           const isInternalBorder =
             !isEnemyBorder &&
             ((right >= 0 && right !== cellId) || (down >= 0 && down !== cellId));
@@ -810,41 +902,42 @@ export class GameRenderer {
               (gy > 0 && riverMask[idx - cols] > 0));
 
           if (isSouthCliffBase) {
-            // Lower shadowed 2.5D sandstone/slate cliff face
-            const strata = (gx & 2) === 0 ? 0.92 : 1.04;
-            r = Math.round((isMiddleEast ? 104 : 84) * strata);
-            g = Math.round((isMiddleEast ? 80 : 65) * strata);
-            b = Math.round((isMiddleEast ? 54 : 49) * strata);
+            // Warm sunlit sandstone coastal embankment
+            const strata = (gx & 2) === 0 ? 0.94 : 1.04;
+            r = Math.round((isMiddleEast ? 168 : 152) * strata);
+            g = Math.round((isMiddleEast ? 142 : 132) * strata);
+            b = Math.round((isMiddleEast ? 102 : 96) * strata);
           } else if (isSouthCliffUpper) {
-            // Sunlit upper cliff lip directly above southern cliff face
-            r = isMiddleEast ? 168 : 138;
-            g = isMiddleEast ? 136 : 112;
-            b = isMiddleEast ? 92 : 80;
+            // Sunlit golden beach lip above southern edge
+            r = isMiddleEast ? 232 : 224;
+            g = isMiddleEast ? 212 : 206;
+            b = isMiddleEast ? 162 : 158;
           } else if (riverVal > 0) {
-            // Sparkling procedural pixel river channel
+            // Bright sky-blue procedural pixel river channel
             const isCenter = riverVal >= 2 || ((gx + gy) & 1) === 0;
             if (isCenter) {
-              r = 82;
-              g = 186;
-              b = 224;
+              r = 104;
+              g = 204;
+              b = 242;
             } else {
-              r = 40;
-              g = 132;
-              b = 178;
+              r = 56;
+              g = 156;
+              b = 204;
             }
           } else if (isCoast) {
-            // Warm sandy beach lip framing the shoreline
-            r = isMiddleEast ? 232 : 219;
-            g = isMiddleEast ? 208 : 199;
-            b = isMiddleEast ? 152 : 150;
+            // Luminous warm golden-cream sandy shoreline
+            r = isMiddleEast ? 240 : 234;
+            g = isMiddleEast ? 222 : 218;
+            b = isMiddleEast ? 172 : 172;
           } else if (isEnemyBorder) {
-            // Crisp dark-ink cartographic frontier line
-            r = 12;
-            g = 17;
-            b = 27;
+            // Crisp dark-ink painted frontier line
+            r = 22;
+            g = 18;
+            b = 18;
           } else if (isInternalBorder) {
-            const dash = ((gx + gy) & 2) === 0;
-            const factor = dash ? 0.6 : 0.86;
+            // Subtle warm dotted line between friendly provinces
+            const dot = ((gx + gy) & 3) === 0;
+            const factor = owner >= 0 ? (dot ? 0.88 : 0.98) : (dot ? 0.74 : 0.94);
             r = br * factor;
             g = bg * factor;
             b = bb * factor;
@@ -854,37 +947,56 @@ export class GameRenderer {
             const eLeft = gx > 0 ? elevation[idx - 1] : elev;
             const eDown = gy + 1 < rows ? elevation[idx + cols] : elev;
             const eUp = gy > 0 ? elevation[idx - cols] : elev;
-            const slope = (eLeft - eRight) * 0.45 + (eUp - eDown) * 0.55;
-            const hillShade = Math.max(-0.14, Math.min(0.16, slope * 0.012));
+            const slope = (eLeft - eRight) * 0.48 + (eUp - eDown) * 0.52;
+            const hillShade = Math.max(-0.15, Math.min(0.18, slope * 0.013));
 
             const eNorm = (elev - 128) / 127 + (dither - 1.5) * 0.065;
-            const band = (eNorm > 0.58 ? 1.13 : eNorm > 0.3 ? 1.0 : 0.89) + hillShade;
+            const band = (eNorm > 0.58 ? 1.13 : eNorm > 0.3 ? 1.0 : 0.9) + hillShade;
 
-            // Dappled organic biome micro-texture
+            // Smooth painted terrain mottling & gentle biome micro-texture (zero harsh salt-and-pepper noise)
+            const mottle =
+              Math.sin(gx * 0.14 + gy * 0.09) * Math.cos(gx * 0.07 - gy * 0.12) * 6.5;
             const hash = (gx * 41 + gy * 29) ^ (gx * 7);
-            const speck = (hash & 31) === 0 ? 15 : (hash & 63) === 19 ? -9 : 0;
+            let speck = mottle + ((hash & 31) === 0 ? 5 : (hash & 63) === 19 ? -4 : 0);
+            if (terr.biome === 'fertile' && ((gx + gy) & 3) === 0) {
+              speck += 4; // Subtle sunlit agricultural warmth
+            } else if (terr.biome === 'forest' && (hash & 15) === 3) {
+              speck -= 7; // Soft woodland canopy shadow
+            } else if (terr.biome === 'mountain' && eNorm > 0.62) {
+              speck += 10; // Sunlit limestone highland ridge
+            }
 
             if (isBeach) {
-              r = Math.min(255, br * 0.58 + 94);
-              g = Math.min(255, bg * 0.58 + 84);
-              b = Math.min(255, bb * 0.58 + 56);
+              // Subtle coastal faction trim along owned shorelines
+              const coastTint = owner === -1 ? 0 : 0.22;
+              r = Math.min(255, (br * 0.58 + 94) * (1 - coastTint) + fColor[0] * coastTint);
+              g = Math.min(255, (bg * 0.58 + 84) * (1 - coastTint) + fColor[1] * coastTint);
+              b = Math.min(255, (bb * 0.58 + 56) * (1 - coastTint) + fColor[2] * coastTint);
             } else if (isRiverBank) {
               // Lush fertile green-tinted riverbank accent
-              r = Math.min(255, Math.max(0, br * 0.82 + 12));
-              g = Math.min(255, Math.max(0, bg * 0.86 + 24));
-              b = Math.min(255, Math.max(0, bb * 0.84 + 14));
+              r = Math.min(255, Math.max(0, br * 0.84 + 10));
+              g = Math.min(255, Math.max(0, bg * 0.88 + 22));
+              b = Math.min(255, Math.max(0, bb * 0.84 + 12));
             } else {
               r = Math.min(255, Math.max(0, br * band + speck));
               g = Math.min(255, Math.max(0, bg * band + speck));
-              b = Math.min(255, Math.max(0, bb * band + speck * 0.65));
+              b = Math.min(255, Math.max(0, bb * band + speck * 0.7));
             }
 
-            // Luminous inner imperial border bevel next to hostile frontiers
+            // Bold two-tier political frontier ribbon (Civilization/Northgard style border clarity)
             if (isEnemyInnerRim) {
-              const blend = owner === -1 ? 0.16 : 0.34;
-              r = Math.min(255, r * (1 - blend) + glow[0] * blend);
-              g = Math.min(255, g * (1 - blend) + glow[1] * blend);
-              b = Math.min(255, b * (1 - blend) + glow[2] * blend);
+              const blend = owner === -1 ? 0.22 : 0.78;
+              const rimR = owner === -1 ? glow[0] : fColor[0] * 0.55 + glow[0] * 0.45;
+              const rimG = owner === -1 ? glow[1] : fColor[1] * 0.55 + glow[1] * 0.45;
+              const rimB = owner === -1 ? glow[2] : fColor[2] * 0.55 + glow[2] * 0.45;
+              r = Math.min(255, r * (1 - blend) + rimR * blend);
+              g = Math.min(255, g * (1 - blend) + rimG * blend);
+              b = Math.min(255, b * (1 - blend) + rimB * blend);
+            } else if (isEnemyOuterBand && owner >= 0) {
+              const blend = 0.44;
+              r = Math.min(255, r * (1 - blend) + fColor[0] * blend);
+              g = Math.min(255, g * (1 - blend) + fColor[1] * blend);
+              b = Math.min(255, b * (1 - blend) + fColor[2] * blend);
             }
           }
         }
@@ -1003,15 +1115,30 @@ export class GameRenderer {
     x1: number,
     y1: number
   ) {
-    const steps = 28;
+    const dist = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.max(26, Math.min(72, Math.round(dist / 2.6)));
     const { step, cols, rows, riverMask } = map;
-    for (let i = 2; i < steps - 1; i++) {
+
+    // Pass 1: Soft continuous packed-earth verge along the trade route
+    ctx.fillStyle = 'rgba(84, 66, 40, 0.34)';
+    for (let i = 4; i < steps - 3; i++) {
       const t = i / steps;
       const mt = 1 - t;
       const fx = mt * mt * x0 + 2 * mt * t * cx + t * t * x1;
       const fy = mt * mt * y0 + 2 * mt * t * cy + t * t * y1;
-      const px = Math.round(fx / 3) * 3;
-      const py = Math.round(fy / 3) * 3;
+      const px = Math.round(fx / 2) * 2;
+      const py = Math.round(fy / 2) * 2;
+      ctx.fillRect(px - 2, py - 2, 5, 5);
+    }
+
+    // Pass 2: Warm sunlit sandstone/dirt trail + miniature stone river bridges
+    for (let i = 4; i < steps - 3; i++) {
+      const t = i / steps;
+      const mt = 1 - t;
+      const fx = mt * mt * x0 + 2 * mt * t * cx + t * t * x1;
+      const fy = mt * mt * y0 + 2 * mt * t * cy + t * t * y1;
+      const px = Math.round(fx / 2) * 2;
+      const py = Math.round(fy / 2) * 2;
 
       const gx = Math.floor(px / step);
       const gy = Math.floor(py / step);
@@ -1019,18 +1146,14 @@ export class GameRenderer {
         gx >= 0 && gy >= 0 && gx < cols && gy < rows && riverMask[gy * cols + gx] > 0;
 
       if (overRiver) {
-        // Miniature arched stone river bridge where imperial road crosses a river!
-        ctx.fillStyle = '#0a0f1a';
+        ctx.fillStyle = '#241a10';
         ctx.fillRect(px - 4, py - 4, 9, 9);
-        ctx.fillStyle = '#d6ccb8';
+        ctx.fillStyle = '#dfd4be';
         ctx.fillRect(px - 3, py - 3, 7, 7);
-        ctx.fillStyle = '#9e927c';
+        ctx.fillStyle = '#a89a82';
         ctx.fillRect(px - 2, py - 1, 5, 3);
       } else {
-        // Cobble stone pixel dot with dark outline
-        ctx.fillStyle = 'rgba(15, 20, 30, 0.45)';
-        ctx.fillRect(px - 2, py - 2, 5, 5);
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(232, 217, 182, 0.66)' : 'rgba(198, 181, 145, 0.54)';
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(232, 218, 184, 0.86)' : 'rgba(212, 194, 154, 0.80)';
         ctx.fillRect(px - 1, py - 1, 3, 3);
       }
     }
@@ -1089,87 +1212,75 @@ export class GameRenderer {
     }
   }
 
-  /** Ornate 16-bit Persian Astrolabe Compass Rose with North indicator */
+  /** Gleaming Golden 8-Point Nautical Compass Rose matching reference artwork */
   private drawPixelCompass(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
     ctx.save();
-    // Outer astrolabe brass ring (pixel-stepped circle)
-    const r = 24;
-    ctx.fillStyle = 'rgba(214, 185, 130, 0.22)';
-    for (let a = 0; a < 32; a++) {
-      const ang = (a / 32) * Math.PI * 2;
-      const px = Math.round(cx + Math.cos(ang) * r);
-      const py = Math.round(cy + Math.sin(ang) * r);
-      ctx.fillRect(px, py, 2, 2);
+    // Soft nautical shadow disc
+    ctx.fillStyle = 'rgba(10, 26, 48, 0.34)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outer gilded brass circle
+    ctx.strokeStyle = 'rgba(240, 198, 108, 0.78)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 17, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Diagonal minor star points
+    ctx.fillStyle = '#c9933b';
+    for (let i = 0; i < 4; i++) {
+      const ang = (Math.PI / 4) + i * (Math.PI / 2);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(ang - 0.25) * 6, cy + Math.sin(ang - 0.25) * 6);
+      ctx.lineTo(cx + Math.cos(ang) * 18, cy + Math.sin(ang) * 18);
+      ctx.lineTo(cx + Math.cos(ang + 0.25) * 6, cy + Math.sin(ang + 0.25) * 6);
+      ctx.closePath();
+      ctx.fill();
     }
 
-    // Diagonal secondary star points
-    ctx.fillStyle = 'rgba(214, 185, 130, 0.26)';
-    for (let d = -14; d <= 14; d += 2) {
-      ctx.fillRect(cx + d - 1, cy + d - 1, 2, 2);
-      ctx.fillRect(cx + d - 1, cy - d - 1, 2, 2);
+    // Cardinal major golden star points with two-tone facets
+    for (let i = 0; i < 4; i++) {
+      const ang = -Math.PI / 2 + i * (Math.PI / 2);
+      // Bright facet
+      ctx.fillStyle = i === 0 ? '#fef08a' : '#f3c65f';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(ang - 0.32) * 7, cy + Math.sin(ang - 0.32) * 7);
+      ctx.lineTo(cx + Math.cos(ang) * 26, cy + Math.sin(ang) * 26);
+      ctx.closePath();
+      ctx.fill();
+      // Shaded facet
+      ctx.fillStyle = '#9e6216';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(ang + 0.32) * 7, cy + Math.sin(ang + 0.32) * 7);
+      ctx.lineTo(cx + Math.cos(ang) * 26, cy + Math.sin(ang) * 26);
+      ctx.closePath();
+      ctx.fill();
     }
 
-    // Cardinal arms
-    ctx.fillStyle = 'rgba(226, 206, 165, 0.38)';
-    ctx.fillRect(cx - 2, cy - 28, 4, 56);
-    ctx.fillRect(cx - 28, cy - 2, 56, 4);
+    // Center golden boss jewel
+    ctx.fillStyle = '#291406';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
+    ctx.fill();
 
-    // Gilded inner 8-point rosette
-    ctx.fillStyle = 'rgba(234, 179, 8, 0.45)';
-    ctx.fillRect(cx - 4, cy - 12, 8, 24);
-    ctx.fillRect(cx - 12, cy - 4, 24, 8);
-    ctx.fillRect(cx - 7, cy - 7, 14, 14);
-
-    // Highlighted North arrow tip
-    ctx.fillStyle = 'rgba(250, 204, 21, 0.72)';
-    ctx.fillRect(cx - 2, cy - 28, 4, 10);
-    ctx.fillRect(cx - 4, cy - 22, 8, 4);
-
-    // Center jewel
-    ctx.fillStyle = '#0b1b31';
-    ctx.fillRect(cx - 3, cy - 3, 6, 6);
+    // Crisp cardinal letters (N/S/E/W)
+    ctx.font = '800 9px "JetBrains Mono", sans-serif';
     ctx.fillStyle = '#fde68a';
-    ctx.fillRect(cx - 1, cy - 1, 2, 2);
-
-    // Crisp Persian 'ش' (North / شمال) label above compass
-    ctx.font = '700 10px "Vazirmatn", sans-serif';
-    ctx.fillStyle = 'rgba(232, 210, 158, 0.65)';
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText('ش', cx, cy - 31);
-    ctx.restore();
-  }
-
-  /** Delicate antique brass cartographic perimeter border & corner brackets inside ocean margin */
-  private drawCartographicFrame(ctx: CanvasRenderingContext2D, w: number, h: number) {
-    ctx.save();
-    const m = 8;
-    ctx.strokeStyle = 'rgba(214, 185, 130, 0.16)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(m + 0.5, m + 0.5, w - m * 2 - 1, h - m * 2 - 1);
-
-    // Subtle degree ticks along outer edges
-    ctx.fillStyle = 'rgba(214, 185, 130, 0.22)';
-    for (let x = 60; x < w - 50; x += 60) {
-      ctx.fillRect(x, m, 1, 4);
-      ctx.fillRect(x, h - m - 4, 1, 4);
-    }
-    for (let y = 60; y < h - 50; y += 60) {
-      ctx.fillRect(m, y, 4, 1);
-      ctx.fillRect(w - m - 4, y, 4, 1);
-    }
-
-    // Crisp brass corner L-ornaments
-    ctx.fillStyle = 'rgba(226, 194, 127, 0.35)';
-    const cLen = 14;
-    ctx.fillRect(m, m, cLen, 2);
-    ctx.fillRect(m, m, 2, cLen);
-    ctx.fillRect(w - m - cLen, m, cLen, 2);
-    ctx.fillRect(w - m - 2, m, 2, cLen);
-    ctx.fillRect(m, h - m - 2, cLen, 2);
-    ctx.fillRect(m, h - m - cLen, 2, cLen);
-    ctx.fillRect(w - m - cLen, h - m - 2, cLen, 2);
-    ctx.fillRect(w - m - 2, h - m - cLen, 2, cLen);
+    ctx.textBaseline = 'middle';
+    ctx.fillText('N', cx, cy - 33);
+    ctx.fillText('S', cx, cy + 33);
+    ctx.fillText('E', cx + 33, cy);
+    ctx.fillText('W', cx - 33, cy);
     ctx.restore();
   }
 
@@ -1257,9 +1368,12 @@ export class GameRenderer {
       canvas.height = targetH;
     }
 
-    const scale = Math.min(w / WORLD_WIDTH, h / WORLD_HEIGHT) * this.cameraZoom;
+    // Reserve graceful open-ocean headroom beneath floating winged top HUD on desktop
+    const hudTopBias = w >= 768 && h >= 560 ? 22 : 8;
+    const fitH = Math.max(200, h - hudTopBias * 1.4);
+    const scale = Math.min(w / WORLD_WIDTH, fitH / WORLD_HEIGHT) * this.cameraZoom;
     const baseOffsetX = (w - WORLD_WIDTH * scale) * 0.5;
-    const baseOffsetY = (h - WORLD_HEIGHT * scale) * 0.5;
+    const baseOffsetY = (h - WORLD_HEIGHT * scale) * 0.5 + (this.cameraZoom <= 1.05 ? hudTopBias : 0);
 
     this.viewport = {
       width: w,
@@ -1333,27 +1447,36 @@ export class GameRenderer {
       const bctx = this.viewportBackdropCtx;
       bctx.imageSmoothingEnabled = false;
 
-      bctx.fillStyle = '#0a1a30';
+      // Sunlit Mediterranean Cerulean Ocean backdrop matching reference artwork
+      bctx.fillStyle = '#1d5280';
       bctx.fillRect(0, 0, bw, bh);
+      // Warm sunlit central sea basin + richer cobalt horizon vignette
       const oceanGlow = bctx.createRadialGradient(
+        bw * 0.48,
+        bh * 0.46,
+        Math.min(bw, bh) * 0.08,
         bw * 0.5,
         bh * 0.5,
-        Math.min(bw, bh) * 0.12,
-        bw * 0.5,
-        bh * 0.5,
-        Math.max(bw, bh) * 0.62
+        Math.max(bw, bh) * 0.72
       );
-      oceanGlow.addColorStop(0, 'rgba(22, 62, 102, 0.36)');
-      oceanGlow.addColorStop(0.65, 'rgba(14, 38, 68, 0.16)');
-      oceanGlow.addColorStop(1, 'rgba(10, 26, 48, 0)');
+      oceanGlow.addColorStop(0, 'rgba(66, 152, 202, 0.52)');
+      oceanGlow.addColorStop(0.55, 'rgba(38, 102, 154, 0.25)');
+      oceanGlow.addColorStop(1, 'rgba(14, 42, 74, 0.48)');
       bctx.fillStyle = oceanGlow;
+      bctx.fillRect(0, 0, bw, bh);
+
+      // Gentle sunlit NW daylight sheen across the upper-left ocean horizon
+      const nwSun = bctx.createLinearGradient(0, 0, bw * 0.75, bh * 0.75);
+      nwSun.addColorStop(0, 'rgba(255, 245, 210, 0.09)');
+      nwSun.addColorStop(0.45, 'rgba(255, 245, 210, 0.02)');
+      nwSun.addColorStop(1, 'rgba(12, 34, 62, 0.16)');
+      bctx.fillStyle = nwSun;
       bctx.fillRect(0, 0, bw, bh);
 
       this.drawViewportSeaChart(bctx, bw, bh);
       if (!isTitleBackdrop) {
-        this.drawCartographicFrame(bctx, bw, bh);
         if (bw >= 720 && bh >= 320) {
-          this.drawPixelCompass(bctx, bw - 54, bh - 54);
+          this.drawPixelCompass(bctx, bw - 56, bh - 54);
         }
       }
     }
@@ -1367,8 +1490,17 @@ export class GameRenderer {
       shakeY = Math.round((Math.cos(timeSec * 59) * 0.7 + Math.sin(timeSec * 51) * 0.3) * mag);
     }
 
-    ctx.translate(offsetX + shakeX, offsetY + shakeY);
-    ctx.scale(scale, scale);
+    const titleFrameDesktop = isTitleBackdrop && viewW >= 1024;
+    const titleScale = titleFrameDesktop ? 0.88 : 1;
+    const titleCenterOffsetX = titleFrameDesktop
+      ? Math.round((viewW - 412 - WORLD_WIDTH * scale * titleScale) * 0.5) - offsetX
+      : 0;
+    const titleCenterOffsetY = titleFrameDesktop
+      ? Math.round((viewH - WORLD_HEIGHT * scale * titleScale) * 0.5) - offsetY
+      : 0;
+
+    ctx.translate(offsetX + shakeX + titleCenterOffsetX, offsetY + shakeY + titleCenterOffsetY);
+    ctx.scale(scale * titleScale, scale * titleScale);
     ctx.imageSmoothingEnabled = false;
 
     // 1. Cached 16-bit Pixel Continent + 2.5D Cliffs + Rivers + Biome Landmarks + Sea Chart
@@ -1507,17 +1639,42 @@ export class GameRenderer {
       this.drawRoadSkirmish(ctx, sk);
     }
 
-    // 8. Live Drag-to-Attack Pixel Trajectory Arrow
+    // 8. Live Drag-to-Attack Tapered Chevron Arrow & Target Outcome Ring
     if (dragAim?.active && !isTitleBackdrop) {
-      this.drawDragAimLine(ctx, sim, dragAim, timeSec);
+      this.drawDragAimLine(ctx, sim, dragAim, timeSec, sendRatio);
     }
 
-    // 9. Live Tactical Attack/Reinforce Preview Tooltip + Selected Castle Nameplate
+    // 9. Zoom-Aware LOD Province Nameplates + Live Tactical Attack/Reinforce Preview Tooltip
     if (!isTitleBackdrop) {
       const hoverDispatch =
         activeOrigin && activeOrigin.owner === 0 && activeHoverId !== null && activeHoverId !== activeOrigin.id
           ? canDispatchTo(sim, activeOrigin.id, activeHoverId)
           : { allowed: false, isNaval: false };
+
+      // At zoom >= 1.35x, reveal compact non-overlapping province tags across scouted territories
+      if (this.cameraZoom >= 1.35) {
+        for (const t of this.sortedTerritories) {
+          const isScouted = visibleIds === null || visibleIds.has(t.id);
+          if (!isScouted) continue;
+          if (t.id === activeHoverId || t.id === activeOriginId) continue;
+          // Suppress passive nameplate while floating combat/capture text occupies the space above this castle
+          let hasNearbyText = false;
+          for (let ti = 0; ti < this.texts.length; ti++) {
+            const ft = this.texts[ti];
+            if (
+              ft.active &&
+              Math.abs(ft.x - t.x) < 68 &&
+              Math.abs(ft.y - (t.y - 36)) < 52
+            ) {
+              hasNearbyText = true;
+              break;
+            }
+          }
+          if (hasNearbyText) continue;
+          this.drawCastleNameplate(ctx, t, true);
+        }
+      }
+
       if (activeOrigin && activeHoverId !== null && hoverDispatch.allowed) {
         this.drawTacticalPreview(ctx, sim, activeOrigin.id, activeHoverId, sendRatio);
       } else if (activeHoverId !== null) {
@@ -1689,22 +1846,31 @@ export class GameRenderer {
     }
   }
 
-  /** Renders soaring tiny pixel bird flocks, drifting cloud shadows, and subtle golden sunlight vignette */
+  /** Renders crisp fluffy coastal pixel clouds, soaring tiny bird flocks, and warm daylight sheen */
   private drawAtmosphericSky(ctx: CanvasRenderingContext2D, timeSec: number) {
     ctx.save();
 
-    // 1. Slow Drifting Pixel-Stepped Cloud Shadows across Continent & Sea
-    ctx.fillStyle = 'rgba(6, 12, 24, 0.13)';
-    for (const cl of this.clouds) {
-      const span = WORLD_WIDTH + cl.w * 2;
-      const cx = Math.round(((cl.baseX + timeSec * cl.speed) % span) - cl.w);
-      const cy = Math.round(cl.baseY + Math.sin(timeSec * 0.18 + cl.baseX * 0.01) * 14);
-      const hw = Math.round(cl.w * 0.5);
-      const hh = Math.round(cl.h * 0.5);
+    // 1. Hand-Crafted 16-Bit Billowing Coastal Cumulus Cloud Sprites (organic multi-dome puffs)
+    ctx.imageSmoothingEnabled = false;
+    for (let i = 0; i < this.clouds.length; i++) {
+      const cl = this.clouds[i];
+      const sprite = i % 2 === 0 ? this.atlas.cloudWide : this.atlas.cloudPuff;
+      const scale = i % 2 === 0 ? 2.5 : 2.35;
+      const dw = Math.round(sprite.width * scale);
+      const dh = Math.round(sprite.height * scale);
+      const span = WORLD_WIDTH + dw * 2 + 120;
+      const cx = Math.round(((cl.baseX + timeSec * cl.speed) % span) - dw - 40);
+      // Drift peacefully near upper/lower coastal margins so castles stay unobstructed
+      const bandY = i % 2 === 0 ? 74 + ((i * 38) % 80) : WORLD_HEIGHT - 86 - ((i * 34) % 72);
+      const cy = Math.round(bandY + Math.sin(timeSec * 0.22 + cl.baseX * 0.01) * 7);
 
-      ctx.fillRect(cx - hw, cy - Math.round(hh * 0.45), cl.w, Math.round(cl.h * 0.9));
-      ctx.fillRect(cx - Math.round(hw * 0.7), cy - hh, Math.round(cl.w * 0.72), cl.h + 4);
-      ctx.fillRect(cx - Math.round(hw * 0.35), cy - hh - 6, Math.round(cl.w * 0.45), cl.h + 10);
+      // Soft diffuse cast cloud shadow on water/coastline below-right
+      ctx.fillStyle = 'rgba(10, 32, 58, 0.14)';
+      ctx.beginPath();
+      ctx.ellipse(cx + 8, cy + dh * 0.62, dw * 0.42, dh * 0.26, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.drawImage(sprite, Math.round(cx - dw * 0.5), Math.round(cy - dh * 0.5), dw, dh);
     }
 
     // 2. Soaring Pixel Bird Flocks with 2-Frame Flapping Wings & Faint Ground Shadows
@@ -1717,12 +1883,10 @@ export class GameRenderer {
         const bx = Math.round(fx - b * (fl.vx >= 0 ? 8 : -8));
         const by = Math.round(fy + (b === 1 ? -5 : b === 2 ? 6 : 0));
 
-        // Faint ground shadow offset below-right
-        ctx.fillStyle = 'rgba(6, 12, 24, 0.22)';
+        ctx.fillStyle = 'rgba(12, 28, 48, 0.18)';
         ctx.fillRect(bx + 6, by + 16, 4, 2);
 
-        // Crisp 5px pixel bird silhouette
-        ctx.fillStyle = '#f8f5eb';
+        ctx.fillStyle = '#fffdf7';
         if (flap) {
           ctx.fillRect(bx - 2, by - 1, 2, 1);
           ctx.fillRect(bx, by, 2, 1);
@@ -1734,6 +1898,14 @@ export class GameRenderer {
         }
       }
     }
+
+    // 3. Subtle NW-to-SE Warm Daylight Sunlight Wash
+    const sunGrad = ctx.createLinearGradient(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    sunGrad.addColorStop(0, 'rgba(255, 244, 206, 0.06)');
+    sunGrad.addColorStop(0.5, 'rgba(255, 244, 206, 0)');
+    sunGrad.addColorStop(1, 'rgba(14, 34, 62, 0.055)');
+    ctx.fillStyle = sunGrad;
+    ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
 
     ctx.restore();
   }
@@ -1763,11 +1935,43 @@ export class GameRenderer {
     }
   }
 
+  private drawDirectionalChevron(
+    ctx: CanvasRenderingContext2D,
+    px: number,
+    py: number,
+    angle: number,
+    size: number,
+    color: string
+  ) {
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(angle);
+    ctx.fillStyle = '#090e18';
+    ctx.beginPath();
+    ctx.moveTo(size + 1.5, 0);
+    ctx.lineTo(-size * 0.7 - 1, -size * 0.85 - 1);
+    ctx.lineTo(-size * 0.15 - 1, 0);
+    ctx.lineTo(-size * 0.7 - 1, size * 0.85 + 1);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(size, 0);
+    ctx.lineTo(-size * 0.65, -size * 0.72);
+    ctx.lineTo(-size * 0.15, 0);
+    ctx.lineTo(-size * 0.65, size * 0.72);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   private drawDragAimLine(
     ctx: CanvasRenderingContext2D,
     sim: GameSimulation,
     dragAim: DragAimState,
-    timeSec: number
+    timeSec: number,
+    sendRatio = 0.5
   ) {
     const origin = sim.territories[dragAim.originId];
     if (!origin) return;
@@ -1782,7 +1986,7 @@ export class GameRenderer {
     const dist = Math.hypot(dx, dy);
     if (dist < 14) return;
 
-    const lineColor = dragAim.isValidTarget
+    let lineColor = dragAim.isValidTarget
       ? dragAim.isNavalTarget
         ? '#38bdf8'
         : dragAim.isFriendlyTarget
@@ -1792,91 +1996,112 @@ export class GameRenderer {
         ? '#f87171'
         : '#cbd5e1';
 
-    const steps = Math.max(6, Math.min(24, Math.floor(dist / 12)));
-    const phase = (timeSec * 3.0) % 1;
-
-    ctx.save();
-    for (let i = 1; i < steps; i++) {
-      const u = (i + phase * 0.65) / steps;
-      if (u >= 0.96) continue;
-      const px = Math.round(origin.x + dx * u);
-      const py = Math.round(origin.y + dy * u);
-      ctx.fillStyle = '#0b101a';
-      ctx.fillRect(px - 3, py - 3, 7, 7);
-      ctx.fillStyle = lineColor;
-      ctx.fillRect(px - 2, py - 2, 5, 5);
+    // Color-code valid enemy target trajectory & landing ring by tactical prediction
+    if (target && dragAim.isValidTarget && !dragAim.isFriendlyTarget) {
+      const preview = previewAttackOutcome(sim, origin.id, target.id, sendRatio);
+      if (preview && !preview.isUnknownTarget) {
+        if (preview.willConquer) {
+          lineColor = dragAim.isNavalTarget ? '#38bdf8' : '#fde047';
+        } else if (preview.advantageRatio >= 0.65) {
+          lineColor = '#fb923c';
+        } else {
+          lineColor = '#f87171';
+        }
+      }
     }
 
-    // Crisp pixel target arrowhead at pointer/castle endpoint
     const angle = Math.atan2(dy, dx);
-    const tipX = Math.round(endX - Math.cos(angle) * (dragAim.isValidTarget ? 18 : 2));
-    const tipY = Math.round(endY - Math.sin(angle) * (dragAim.isValidTarget ? 18 : 2));
+    const steps = Math.max(5, Math.min(18, Math.floor(dist / 18)));
+    const phase = (timeSec * 2.8) % 1;
 
-    ctx.translate(tipX, tipY);
-    ctx.rotate(angle);
-    ctx.fillStyle = '#0b101a';
-    ctx.beginPath();
-    ctx.moveTo(9, 0);
-    ctx.lineTo(-7, -8);
-    ctx.lineTo(-4, 0);
-    ctx.lineTo(-7, 8);
-    ctx.closePath();
-    ctx.fill();
+    ctx.save();
+    // Pulsing outcome prediction landing ring around hovered valid target castle
+    if (target && dragAim.isValidTarget) {
+      const pulse = Math.sin(timeSec * 6.5) * 2.5;
+      const rx = Math.round(35 + pulse);
+      const ry = Math.round(25 + pulse * 0.7);
+      ctx.strokeStyle = '#090e18';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(target.x, target.y - 2, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = lineColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(target.x, target.y - 2, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
-    ctx.fillStyle = lineColor;
-    ctx.beginPath();
-    ctx.moveTo(6, 0);
-    ctx.lineTo(-5, -5.5);
-    ctx.lineTo(-2.5, 0);
-    ctx.lineTo(-5, 5.5);
-    ctx.closePath();
-    ctx.fill();
+    // Tapered animated directional chevron trail growing larger toward the target
+    for (let i = 1; i < steps; i++) {
+      const u = (i + phase * 0.75) / steps;
+      if (u >= 0.94) continue;
+      const px = Math.round(origin.x + dx * u);
+      const py = Math.round(origin.y + dy * u);
+      const size = 3.2 + u * 3.4;
+      this.drawDirectionalChevron(ctx, px, py, angle, size, lineColor);
+    }
+
+    // Crisp leading arrowhead at target/pointer endpoint
+    const tipX = Math.round(endX - Math.cos(angle) * (dragAim.isValidTarget ? 20 : 2));
+    const tipY = Math.round(endY - Math.sin(angle) * (dragAim.isValidTarget ? 20 : 2));
+    this.drawDirectionalChevron(ctx, tipX, tipY, angle, 8.5, lineColor);
     ctx.restore();
   }
 
-  private drawCastleNameplate(ctx: CanvasRenderingContext2D, t: Territory) {
-    const key = `${t.name}|${t.biome}|${t.isSacredCitadel ? 1 : 0}`;
+  private drawCastleNameplate(ctx: CanvasRenderingContext2D, t: Territory, compactLod = false) {
+    const key = `${t.name}|${t.biome}|${t.isSacredCitadel ? 1 : 0}|${compactLod ? 'lod' : 'full'}`;
     let npCanvas = this.castleNameplates.get(key);
     if (!npCanvas) {
-      if (this.castleNameplates.size > 64) {
+      if (this.castleNameplates.size > 96) {
         this.castleNameplates.clear();
       }
       const biome = BIOMES[t.biome];
-      const label = t.isSacredCitadel
-        ? `تاج‌گاه مقدس · ${t.name}`
-        : `${t.name} · ${biome.name}`;
+      const label = compactLod
+        ? t.isSacredCitadel
+          ? 'تاج‌گاه مقدس'
+          : t.name
+        : t.isSacredCitadel
+          ? `تاج‌گاه مقدس · ${t.name}`
+          : `${t.name} · ${biome.name}`;
+      const fontSpec = compactLod
+        ? '700 9px "Vazirmatn", sans-serif'
+        : '700 11px "Vazirmatn", sans-serif';
       npCanvas = document.createElement('canvas');
       const nctx = npCanvas.getContext('2d')!;
       nctx.direction = 'rtl';
-      nctx.font = '700 11px "Vazirmatn", sans-serif';
+      nctx.font = fontSpec;
       const textW = nctx.measureText(label).width;
-      const boxW = Math.round(textW + 16);
-      const boxH = 20;
+      const boxW = Math.round(textW + (compactLod ? 12 : 16));
+      const boxH = compactLod ? 15 : 20;
       npCanvas.width = boxW + 2;
       npCanvas.height = boxH + 2;
 
       const cctx = npCanvas.getContext('2d')!;
       cctx.imageSmoothingEnabled = false;
-      cctx.fillStyle = '#090e18';
+      cctx.fillStyle = compactLod ? 'rgba(9, 14, 24, 0.72)' : '#090e18';
       cctx.fillRect(0, 0, boxW + 2, boxH + 2);
-      cctx.fillStyle = 'rgba(16, 24, 39, 0.94)';
+      cctx.fillStyle = compactLod ? 'rgba(18, 26, 40, 0.80)' : 'rgba(16, 24, 39, 0.94)';
       cctx.fillRect(1, 1, boxW, boxH);
-      cctx.fillStyle = '#334866';
+      cctx.fillStyle = compactLod ? 'rgba(180, 148, 92, 0.45)' : '#334866';
       cctx.fillRect(1, boxH, boxW, 1);
 
       cctx.direction = 'rtl';
-      cctx.font = '700 11px "Vazirmatn", sans-serif';
-      cctx.fillStyle = '#f2e8d5';
+      cctx.font = fontSpec;
+      cctx.fillStyle = compactLod ? '#e8dcc4' : '#f2e8d5';
       cctx.textAlign = 'center';
       cctx.textBaseline = 'middle';
       cctx.fillText(label, 1 + boxW * 0.5, 1 + boxH * 0.5 + 0.5);
       this.castleNameplates.set(key, npCanvas);
     }
 
-    const boxW = npCanvas.width - 2;
-    const bx = Math.max(8, Math.min(WORLD_WIDTH - boxW - 8, Math.round(t.x - boxW * 0.5)));
-    const by = Math.max(8, Math.round(t.y - 54));
-    ctx.drawImage(npCanvas, bx - 1, by - 1);
+    const lodScale = compactLod ? Math.min(1, 1 / Math.sqrt(this.cameraZoom * 0.82)) : 1;
+    const drawW = Math.round(npCanvas.width * lodScale);
+    const drawH = Math.round(npCanvas.height * lodScale);
+    const bx = Math.max(8, Math.min(WORLD_WIDTH - drawW - 8, Math.round(t.x - drawW * 0.5)));
+    const yLift = t.isSacredCitadel ? 58 : compactLod ? 44 : 52;
+    const by = Math.max(8, Math.round(t.y - yLift));
+    ctx.drawImage(npCanvas, bx, by, drawW, drawH);
   }
 
   private drawTacticalPreview(
@@ -2007,34 +2232,34 @@ export class GameRenderer {
       const isFriendly = target.owner === selected.owner;
       const isHovered = hoveredId === nId;
 
-      const dotCount = 14;
-      const phase = (timeSec * 1.4) % 1;
-      for (let i = 0; i < dotCount; i++) {
-        const u = (i + phase) / dotCount;
-        if (u < 0.08 || u > 0.92) continue;
+      const chevCount = 9;
+      const phase = (timeSec * 1.25) % 1;
+      const color = isFriendly
+        ? isHovered
+          ? '#86efac'
+          : '#4ade80'
+        : isHovered
+          ? '#fef08a'
+          : '#fbbf24';
+      for (let i = 0; i < chevCount; i++) {
+        const u = (i + phase) / chevCount;
+        if (u < 0.1 || u > 0.9) continue;
         const mt = 1 - u;
         const px = Math.round(mt * mt * selected.x + 2 * mt * u * via.x + u * u * target.x);
         const py = Math.round(mt * mt * selected.y + 2 * mt * u * via.y + u * u * target.y);
-
-        const sz = isHovered ? 5 : 4;
-        ctx.fillStyle = '#0b101a';
-        ctx.fillRect(px - 1, py - 1, sz + 2, sz + 2);
-        ctx.fillStyle = isFriendly
-          ? isHovered
-            ? '#86efac'
-            : '#4ade80'
-          : isHovered
-            ? '#fef08a'
-            : '#fbbf24';
-        ctx.fillRect(px, py, sz, sz);
+        const tx = 2 * mt * (via.x - selected.x) + 2 * u * (target.x - via.x);
+        const ty = 2 * mt * (via.y - selected.y) + 2 * u * (target.y - via.y);
+        const ang = Math.atan2(ty, tx);
+        const sz = (isHovered ? 4.4 : 3.4) + u * 1.4;
+        this.drawDirectionalChevron(ctx, px, py, ang, sz, color);
       }
 
       const bx = Math.round(via.x);
       const by = Math.round(via.y);
       ctx.fillStyle = '#0b101a';
-      ctx.fillRect(bx - 5, by - 5, 10, 10);
+      ctx.fillRect(bx - 4, by - 4, 8, 8);
       ctx.fillStyle = isFriendly ? '#4ade80' : '#fbbf24';
-      ctx.fillRect(bx - 3, by - 3, 6, 6);
+      ctx.fillRect(bx - 2, by - 2, 4, 4);
     }
     ctx.restore();
   }
@@ -2053,18 +2278,17 @@ export class GameRenderer {
         x: (t.x + dest.x) * 0.5,
         y: (t.y + dest.y) * 0.5,
       };
-      const dotCount = 10;
-      const phase = (timeSec * 1.1) % 1;
-      for (let i = 0; i < dotCount; i++) {
-        const u = (i + phase) / dotCount;
-        if (u < 0.1 || u > 0.9) continue;
+      const chevCount = 7;
+      const phase = (timeSec * 1.15) % 1;
+      for (let i = 0; i < chevCount; i++) {
+        const u = (i + phase) / chevCount;
+        if (u < 0.12 || u > 0.88) continue;
         const mt = 1 - u;
         const px = Math.round(mt * mt * t.x + 2 * mt * u * via.x + u * u * dest.x);
         const py = Math.round(mt * mt * t.y + 2 * mt * u * via.y + u * u * dest.y);
-        ctx.fillStyle = '#07131a';
-        ctx.fillRect(px - 2, py - 2, 5, 5);
-        ctx.fillStyle = '#34d399';
-        ctx.fillRect(px - 1, py - 1, 3, 3);
+        const tx = 2 * mt * (via.x - t.x) + 2 * u * (dest.x - via.x);
+        const ty = 2 * mt * (via.y - t.y) + 2 * u * (dest.y - via.y);
+        this.drawDirectionalChevron(ctx, px, py, Math.atan2(ty, tx), 3.6, '#34d399');
       }
     }
     ctx.restore();
@@ -2096,6 +2320,7 @@ export class GameRenderer {
       const cols = map.cols;
       const rows = map.rows;
 
+      // Stylized antique cartographic parchment cloud-mist with feathered exploration fringe
       for (let gy = 0; gy < rows; gy++) {
         const rowOff = gy * cols;
         const bRow = gy & 1;
@@ -2105,10 +2330,43 @@ export class GameRenderer {
           const tid = cells[idx];
           if (tid >= 0 && !visibleIds.has(tid)) {
             const bayer = BAYER_2X2[bRow][gx & 1];
-            data[p] = 8;
-            data[p + 1] = 14;
-            data[p + 2] = 30;
-            data[p + 3] = bayer >= 2 ? 120 : 56;
+            // Soft cloud-bank wave modulation (no harsh screen-door checkerboard)
+            const cloudWave =
+              Math.sin(gx * 0.075 + gy * 0.045) * 0.5 +
+              Math.cos(gx * 0.04 - gy * 0.085) * 0.5;
+            const isNearVisible =
+              (gx > 1 && cells[idx - 2] >= 0 && visibleIds.has(cells[idx - 2])) ||
+              (gx + 2 < cols && cells[idx + 2] >= 0 && visibleIds.has(cells[idx + 2])) ||
+              (gy > 1 && cells[idx - cols * 2] >= 0 && visibleIds.has(cells[idx - cols * 2])) ||
+              (gy + 2 < rows && cells[idx + cols * 2] >= 0 && visibleIds.has(cells[idx + cols * 2]));
+
+            // Warm antique slate-parchment mist tones with gentle billowing cloud ridges
+            const brightRidge = cloudWave > 0.32;
+            const softCloud = cloudWave > -0.05;
+            const hatch = ((gx + gy) & 7) === 0;
+            if (brightRidge) {
+              data[p] = 74;
+              data[p + 1] = 78;
+              data[p + 2] = 84;
+            } else if (softCloud) {
+              data[p] = hatch ? 58 : 50;
+              data[p + 1] = hatch ? 63 : 56;
+              data[p + 2] = hatch ? 72 : 66;
+            } else {
+              data[p] = hatch ? 44 : 36;
+              data[p + 1] = hatch ? 50 : 42;
+              data[p + 2] = hatch ? 60 : 54;
+            }
+            const baseAlpha = isNearVisible
+              ? bayer >= 2
+                ? 136
+                : 82
+              : brightRidge
+                ? 212
+                : softCloud
+                  ? 194
+                  : 176;
+            data[p + 3] = baseAlpha + (bayer >= 2 ? 10 : -6);
           } else {
             data[p + 3] = 0;
           }
@@ -2319,16 +2577,26 @@ export class GameRenderer {
     ctx.fillRect(cx - 24, cy + 7, 48, 7);
     ctx.fillRect(cx - 20, cy + 12, 40, 3);
 
-    // 5a. Back-Row Constructed Buildings (Tower upper-left & Forge upper-right) — drawn behind Castle in 2.5D depth order
+    // Helper: clean carved-stone ground foundation pad for annexed buildings in an uncluttered radial arc
+    const drawBuildingPad = (bx: number, by: number, bw: number, bh: number) => {
+      const py = by + bh - 5;
+      ctx.fillStyle = 'rgba(8, 12, 22, 0.52)';
+      ctx.fillRect(bx - 3, py, bw + 6, 7);
+      ctx.fillStyle = 'rgba(136, 146, 160, 0.34)';
+      ctx.fillRect(bx - 2, py + 1, bw + 4, 4);
+    };
+
+    // 5a. Back-Row Constructed Buildings (Tower upper-left & Forge upper-right) — organized radial arc
     if (towerLvl > 0) {
       const towerSpr = this.atlas.towerLevels[towerLvl - 1];
       const tw = towerSpr.width * 2;
       const th = towerSpr.height * 2;
-      const tx = cx - 25 - Math.round(tw * 0.58);
-      const ty = cy - 17 - th;
+      const tx = cx - 28 - Math.round(tw * 0.58);
+      const ty = cy - 19 - th;
       const towerPulse = 0.5 + 0.5 * Math.sin(timeSec * (2.9 + towerLvl * 0.7) + t.id * 0.9);
       const towerStep = Math.floor(towerPulse * 4);
 
+      drawBuildingPad(tx, ty, tw, th);
       if (towerLvl === 3) {
         // Floating Arcane Spire Crown Aura
         ctx.fillStyle =
@@ -2362,11 +2630,12 @@ export class GameRenderer {
       const forgeSpr = this.atlas.forgeLevels[forgeLvl - 1];
       const fw = forgeSpr.width * 2;
       const fh = forgeSpr.height * 2;
-      const fx = cx + 19;
-      const fy = cy - 17 - fh;
+      const fx = cx + 22;
+      const fy = cy - 19 - fh;
       const forgePulse = 0.5 + 0.5 * Math.sin(timeSec * (4.3 + forgeLvl * 0.6) + t.id * 1.7);
       const forgeStep = Math.floor(forgePulse * 4);
 
+      drawBuildingPad(fx, fy, fw, fh);
       // Breathing molten heat halo at furnace base
       ctx.fillStyle =
         forgeLvl === 3
@@ -2428,16 +2697,17 @@ export class GameRenderer {
 
     ctx.drawImage(castleSprite, cx - Math.round(cw * 0.5), castleTopY, cw, ch);
 
-    // 5b. Front-Flanking Constructed Buildings (Mine lower-left & Barracks lower-right) — unobstructed & crystal clear
+    // 5b. Front-Flanking Constructed Buildings (Mine lower-left & Barracks lower-right) — cleanly clear of plaque below
     if (mineLvl > 0) {
       const mineSpr = this.atlas.mineLevels[mineLvl - 1];
       const mw = mineSpr.width * 2;
       const mh = mineSpr.height * 2;
-      const mx = cx - 28 - Math.round(mw * 0.62);
-      const my = cy + 11 - mh;
+      const mx = cx - 32 - Math.round(mw * 0.62);
+      const my = cy + 8 - mh;
       const minePulse = 0.5 + 0.5 * Math.sin(timeSec * (3.2 + mineLvl * 0.6) + t.id * 1.15);
       const mineStep = Math.floor(minePulse * 4);
 
+      drawBuildingPad(mx, my, mw, mh);
       if (mineStep >= 1 || mineLvl === 3) {
         ctx.fillStyle =
           mineLvl === 3
@@ -2473,11 +2743,12 @@ export class GameRenderer {
       const barSpr = sprites.barracksLevels[barracksLvl - 1];
       const bw = barSpr.width * 2;
       const bh = barSpr.height * 2;
-      const bx = cx + 21;
-      const by = cy + 12 - bh;
+      const bx = cx + 25;
+      const by = cy + 9 - bh;
       const barPulse = 0.5 + 0.5 * Math.sin(timeSec * (4.4 + barracksLvl * 0.5) + t.id * 1.4);
       const barStep = Math.floor(barPulse * 3);
 
+      drawBuildingPad(bx, by, bw, bh);
       if (barracksLvl === 3) {
         ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
         ctx.fillRect(bx - 1, by + bh - 5, bw + 2, 6);
@@ -2553,11 +2824,11 @@ export class GameRenderer {
       this.drawSacredCitadelCrown(ctx, sim, t, cx, cy, timeSec, isTitleBackdrop);
     }
 
-    // 7. Crisp Pixel-Beveled Tactical Data Plaque below Castle (cached offscreen per state)
+    // 7. Crisp Pixel-Beveled Tactical Data Plaque below Castle (offset slightly lower so buildings never overlap)
     if (!isTitleBackdrop) {
       const plateW = 86;
       const px = cx - Math.round(plateW / 2);
-      const py = cy + 14;
+      const py = cy + 16;
       const plaqueCanvas = this.getCastlePlaqueCanvas(
         t,
         isSelected,
@@ -2671,27 +2942,57 @@ export class GameRenderer {
     }
 
     const countText = `${countInt}`;
-    const badgeW = Math.max(24, countText.length * 8 + 10);
+    const badgeW = Math.max(26, countText.length * 8 + 12);
     const badgeH = 15;
+    const pointerH = 5;
     canvas = document.createElement('canvas');
-    canvas.width = badgeW + 4;
-    canvas.height = badgeH + 4;
+    canvas.width = badgeW + 6;
+    canvas.height = badgeH + pointerH + 4;
     const bctx = canvas.getContext('2d')!;
     bctx.imageSmoothingEnabled = false;
 
+    const midX = Math.round((badgeW + 6) * 0.5);
+
+    // Distinct heraldic marching pennant silhouette (pointed bottom tip & flagpole trim)
     bctx.fillStyle = '#090e18';
-    bctx.fillRect(0, 0, badgeW + 4, badgeH + 4);
+    bctx.beginPath();
+    bctx.moveTo(0, 0);
+    bctx.lineTo(badgeW + 6, 0);
+    bctx.lineTo(badgeW + 6, badgeH + 3);
+    bctx.lineTo(midX + 4, badgeH + 3);
+    bctx.lineTo(midX, badgeH + pointerH + 3);
+    bctx.lineTo(midX - 4, badgeH + 3);
+    bctx.lineTo(0, badgeH + 3);
+    bctx.closePath();
+    bctx.fill();
+
+    // Inner bright heraldic trim
     bctx.fillStyle = borderColor;
-    bctx.fillRect(1, 1, badgeW + 2, badgeH + 2);
+    bctx.beginPath();
+    bctx.moveTo(1, 1);
+    bctx.lineTo(badgeW + 5, 1);
+    bctx.lineTo(badgeW + 5, badgeH + 2);
+    bctx.lineTo(midX + 3, badgeH + 2);
+    bctx.lineTo(midX, badgeH + pointerH + 1);
+    bctx.lineTo(midX - 3, badgeH + 2);
+    bctx.lineTo(1, badgeH + 2);
+    bctx.closePath();
+    bctx.fill();
+
+    // Faction cloth body + top highlight & left golden spearhead stud
     bctx.fillStyle = fillColor;
-    bctx.fillRect(2, 2, badgeW, badgeH);
+    bctx.fillRect(2, 2, badgeW + 2, badgeH - 1);
+    bctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    bctx.fillRect(2, 2, badgeW + 2, 2);
+    bctx.fillStyle = isElite ? '#fde047' : isNaval ? '#bae6fd' : '#f5d08a';
+    bctx.fillRect(2, 2, 2, badgeH - 1);
 
     bctx.fillStyle = '#ffffff';
     bctx.direction = 'ltr';
     bctx.font = '700 10px "JetBrains Mono", monospace';
     bctx.textAlign = 'center';
     bctx.textBaseline = 'middle';
-    bctx.fillText(countText, 2 + badgeW * 0.5, 2 + 8);
+    bctx.fillText(countText, 3 + badgeW * 0.5, 2 + badgeH * 0.5);
 
     this.troopBadges.set(key, canvas);
     return canvas;

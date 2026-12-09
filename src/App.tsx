@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { BattleLogPanel } from './components/BattleLogPanel';
 import { BottomCommandDock } from './components/BottomCommandDock';
 import { CommanderPowersRail } from './components/CommanderPowersRail';
-import { JungleEdgeSilhouette } from './components/HudOrnaments';
+import { GoldScrollSideRail } from './components/HudOrnaments';
 import { RotatePhoneOverlay } from './components/RotatePhoneOverlay';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { StatusModal } from './components/StatusModal';
@@ -21,56 +21,29 @@ export default function App() {
   const handleDismissPortrait = useCallback(() => setPortraitDismissed(true), [setPortraitDismissed]);
 
   return (
-    <div className="relative w-screen h-dvh overflow-hidden flex flex-col bg-[#0a1a30] text-[#ede7d9] select-none">
-      {/* Subtle Desktop Jungle-Canopy & Wooden Table Edge Framing (pure visual perimeter, pointer-events-none) */}
+    <div className="relative w-screen h-dvh overflow-hidden flex flex-col bg-[#1c4c78] text-[#f4ebd8] select-none">
+      {/* Ornate Carved Walnut & Golden Scrollwork Perimeter Side Rails (desktop) */}
       {game.hud.phase !== 'title' && !viewport.isCompact && (
         <>
           <div
             aria-hidden="true"
-            className="hidden xl:flex pointer-events-none fixed inset-y-0 left-0 z-10 items-stretch"
+            className="hidden lg:flex pointer-events-none fixed inset-y-0 left-0 z-20 items-stretch"
           >
-            <JungleEdgeSilhouette side="left" className="w-11 h-full opacity-95" />
-            <div className="hud-side-rail w-2.5 h-full" />
+            <GoldScrollSideRail side="left" className="w-[26px] xl:w-[32px] h-full" />
           </div>
           <div
             aria-hidden="true"
-            className="hidden xl:flex pointer-events-none fixed inset-y-0 right-0 z-10 items-stretch"
+            className="hidden lg:flex pointer-events-none fixed inset-y-0 right-0 z-20 items-stretch"
           >
-            <div className="hud-side-rail w-2.5 h-full" />
-            <JungleEdgeSilhouette side="right" className="w-11 h-full opacity-95" />
+            <GoldScrollSideRail side="right" className="w-[26px] xl:w-[32px] h-full" />
           </div>
         </>
       )}
 
-      {/* Top Carved-Stone & Gold Perimeter HUD (hidden on Title) */}
-      {game.hud.phase !== 'title' && (
-        <TopHudBar
-          hud={game.hud}
-          compact={viewport.isCompact}
-          muted={game.muted}
-          musicMuted={game.musicMuted}
-          masterVolume={game.masterVolume}
-          zoomLevel={game.zoomLevel}
-          battleLogOpen={game.battleLogOpen}
-          gameSpeed={game.gameSpeed}
-          onCycleSpeed={game.handleCycleSpeed}
-          onOpenShortcuts={handleOpenShortcuts}
-          onNewMap={game.handleNewMapInGame}
-          onToggleMusic={game.handleToggleMusic}
-          onToggleMute={game.handleToggleMute}
-          onChangeVolume={game.handleChangeVolume}
-          onZoomIn={game.handleZoomIn}
-          onZoomOut={game.handleZoomOut}
-          onResetZoom={game.handleResetZoom}
-          onTogglePause={game.handleTogglePause}
-          onToggleBattleLog={game.handleToggleBattleLog}
-        />
-      )}
-
-      {/* Full-Width Unobstructed Ocean & Voronoi Continent Arena */}
+      {/* Full-Height Sunlit Ocean & Painted Voronoi Continent Arena */}
       <div
-        className={`relative flex-1 min-w-0 min-h-0 bg-[#0a1a30] ${
-          game.hud.phase !== 'title' && !viewport.isCompact ? 'xl:px-[52px]' : ''
+        className={`relative flex-1 min-w-0 min-h-0 bg-[#1c4c78] ${
+          game.hud.phase !== 'title' && !viewport.isCompact ? 'lg:px-[26px] xl:px-[32px]' : ''
         }`}
         data-testid="map-stage"
         data-seed={game.hud.mapSeed}
@@ -93,7 +66,32 @@ export default function App() {
           className="w-full h-full block cursor-pointer touch-none"
         />
 
-        {/* Slim Carved-Stone Vertical Commander Abilities Rail (left frame / open sea corner, zero map obstruction) */}
+        {/* Floating Royal Winged Crest & Ornate Walnut Top HUD (seamless over sunlit ocean) */}
+        {game.hud.phase !== 'title' && (
+          <TopHudBar
+            hud={game.hud}
+            compact={viewport.isCompact}
+            muted={game.muted}
+            musicMuted={game.musicMuted}
+            masterVolume={game.masterVolume}
+            zoomLevel={game.zoomLevel}
+            battleLogOpen={game.battleLogOpen}
+            gameSpeed={game.gameSpeed}
+            onCycleSpeed={game.handleCycleSpeed}
+            onOpenShortcuts={handleOpenShortcuts}
+            onNewMap={game.handleNewMapInGame}
+            onToggleMusic={game.handleToggleMusic}
+            onToggleMute={game.handleToggleMute}
+            onChangeVolume={game.handleChangeVolume}
+            onZoomIn={game.handleZoomIn}
+            onZoomOut={game.handleZoomOut}
+            onResetZoom={game.handleResetZoom}
+            onTogglePause={game.handleTogglePause}
+            onToggleBattleLog={game.handleToggleBattleLog}
+          />
+        )}
+
+        {/* Slim Ornate Walnut-Gold Vertical Commander Abilities Rail (left edge) */}
         {game.hud.phase !== 'title' && (
           <CommanderPowersRail
             hud={game.hud}
@@ -102,7 +100,7 @@ export default function App() {
           />
         )}
 
-        {/* Collapsible Carved-Wood Battle Log Panel */}
+        {/* Collapsible Ornate Wood Battle Log Panel */}
         {game.hud.phase !== 'title' && (
           <BattleLogPanel
             entries={game.battleLog}
@@ -112,15 +110,15 @@ export default function App() {
           />
         )}
 
-        {/* Non-intrusive Tactical Feedback Toast in Carved Wood & Gold */}
+        {/* Non-intrusive Tactical Feedback Toast in Carved Walnut & Gold */}
         {game.toast && game.hud.phase === 'playing' && (
           <div
             role="status"
             aria-live="polite"
-            className={`pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 border-2 text-xs font-extrabold shadow-[0_10px_24px_rgba(0,0,0,0.72)] whitespace-nowrap ${
+            className={`pointer-events-none absolute top-[102px] left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 border-2 text-xs font-extrabold shadow-[0_10px_24px_rgba(0,0,0,0.68)] whitespace-nowrap ${
               game.toast.tone === 'error'
                 ? 'bg-[#6b1414] border-[#f87171] text-[#fef2f2]'
-                : 'bg-[#3b2517] border-[#eab308] text-[#fef3c7]'
+                : 'bg-[#3b2112] border-[#eab308] text-[#fef3c7]'
             }`}
           >
             {game.toast.text}
@@ -128,7 +126,7 @@ export default function App() {
         )}
       </div>
 
-      {/* Unified Mossy-Stone & Aged-Oak Bottom Command Dock (Desktop + Mobile) */}
+      {/* Ornate Carved Walnut & Gold Bottom Command Dock (Desktop + Mobile) */}
       {game.hud.phase !== 'title' && (
         <BottomCommandDock
           hud={game.hud}

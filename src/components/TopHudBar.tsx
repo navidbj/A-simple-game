@@ -3,14 +3,13 @@ import { FACTIONS } from '../game/constants';
 import type { FactionPowerEntry, HudSnapshot } from '../game/types';
 import { KeyboardIcon, LogScrollIcon, MapDiceIcon, MusicNoteIcon } from './GameIcons';
 import {
-  BalanceBarVineCap,
-  PixelSparkle,
-  RedSwordPixelIcon,
+  BalanceBarGemCap,
+  GoldCoinStackIcon,
+  GoldPeopleIcon,
+  OrnateCornerFlourish,
   RoyalTerritoryCrest,
   RoyalTitleCrown,
-  SilverSwordPixelIcon,
-  StoneBrassStud,
-  StoneCornerVine,
+  RoyalWingedCrest,
   WoodGearIcon,
   WoodMenuIcon,
   WoodPauseIcon,
@@ -98,13 +97,13 @@ export const TopHudBar = memo(function TopHudBar({
     };
   }, [menuOpen, soundMenuOpen]);
 
-  const btnSize = compact ? 'w-9 h-9' : 'w-11 h-11';
-  const iconSize = compact ? 'w-4 h-4' : 'w-5 h-5';
+  const btnSize = compact ? 'w-8 h-8' : 'w-10 h-10';
+  const iconSize = compact ? 'w-4 h-4' : 'w-[18px] h-[18px]';
 
   return (
     <header
-      className={`relative z-30 shrink-0 pointer-events-none select-none ${
-        compact ? 'pt-1 pb-0.5 px-2' : 'pt-1.5 pb-1 px-3 lg:px-5'
+      className={`absolute top-0 inset-x-0 z-30 pointer-events-none select-none ${
+        compact ? 'pt-1 px-2' : 'pt-2 px-3 lg:px-9 xl:px-11'
       }`}
       style={{
         paddingLeft: compact ? 'max(8px, env(safe-area-inset-left))' : undefined,
@@ -112,281 +111,259 @@ export const TopHudBar = memo(function TopHudBar({
       }}
     >
       <div className="w-full flex items-start justify-between gap-2 lg:gap-4">
-        {/* RIGHT ZONE (first child in RTL): Royal Territory Crest + Carved Mossy Stone Sword Plaque */}
-        <div className="pointer-events-auto flex flex-col items-start shrink-0">
-          <div
-            className={`hud-pixel-outline flex items-center gap-1.5 font-black text-[#f8f1df] leading-none ${
-              compact ? 'text-sm mb-1' : 'text-xl lg:text-[23px] mb-1.5'
-            }`}
-          >
-            <RoyalTerritoryCrest className={compact ? 'w-4 h-4 shrink-0' : 'w-5 h-6 shrink-0'} />
-            <span>قلمرو</span>
-            <span className="font-num tracking-tight">
-              {hud.playerTerritories}
-              <span className="text-[#cbd5e1]/80 font-bold">/{hud.totalTerritories}</span>
-            </span>
-          </div>
-
-          {/* Sculpted Mossy Stone Dual-Sword Stat Plaque */}
-          <div className="relative hud-stone-frame p-1">
-            {!compact && (
-              <>
-                <StoneCornerVine
-                  flipX
-                  className="absolute -top-1 -right-1 w-7 h-6 opacity-95 z-10"
-                />
-                <StoneBrassStud className="absolute bottom-0.5 left-0.5 w-2 h-2 z-10" />
-              </>
-            )}
+        {/* RIGHT ZONE (first child in RTL): Territory Counter + Navy-Gold Stat Badge + Walnut Zoom Tray */}
+        <div className="pointer-events-auto flex items-start gap-2 shrink-0">
+          <div className="flex flex-col items-start">
             <div
-              dir="ltr"
-              className={`hud-stone-inset flex items-center ${
-                compact ? 'gap-2.5 px-2 py-0.5' : 'gap-4 px-3.5 py-1'
+              className={`hud-pixel-outline flex items-center gap-1.5 font-black text-[#fffbeb] leading-none ${
+                compact ? 'text-xs mb-0.5' : 'text-sm lg:text-base mb-1'
               }`}
             >
-              <div
-                className="flex items-center gap-1.5"
-                title="کل نیروی نظامی امپراتوری شما"
-                aria-label={`کل نیروی نظامی: ${hud.playerMilitary}`}
-              >
-                <div className="flex flex-col items-end leading-none">
-                  <span
-                    className={`font-num font-black text-[#fef3c7] ${
-                      compact ? 'text-xs' : 'text-base lg:text-lg'
-                    }`}
-                  >
-                    {hud.playerMilitary}
-                  </span>
-                  {!compact && (
-                    <span className="text-[9px] text-[#fca5a5]/90 font-bold mt-0.5">نظامی</span>
-                  )}
-                </div>
-                <RedSwordPixelIcon className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
-              </div>
+              <RoyalTerritoryCrest className={compact ? 'w-3.5 h-3.5 shrink-0' : 'w-4 h-4 shrink-0'} />
+              <span>قلمرو</span>
+              <span className="font-num text-[#fef08a]">
+                {hud.playerTerritories}
+                <span className="text-[#e2e8f0]/85 font-bold">/{hud.totalTerritories}</span>
+              </span>
+            </div>
 
-              <span className="w-px h-6 bg-[#181b22]" aria-hidden="true" />
-
+            {/* Navy-Gold Recessed Empire Resource Plaque matching reference */}
+            <div className="relative hud-stone-inset rounded-sm px-2.5 py-1 flex items-center gap-3">
               <div
                 className="flex items-center gap-1.5"
                 title="کل نیروی انسانی ذخیره در قلعه‌های شما"
                 aria-label={`کل نیروی انسانی ذخیره: ${hud.playerManpower}`}
               >
-                <div className="flex flex-col items-end leading-none">
+                <GoldPeopleIcon className={compact ? 'w-4 h-4 shrink-0' : 'w-5 h-5 shrink-0'} />
+                <div className="flex flex-col items-start leading-none">
                   <span
-                    className={`font-num font-black text-[#e2e8f0] ${
-                      compact ? 'text-xs' : 'text-base lg:text-lg'
+                    className={`font-num font-black text-[#fffbeb] ${
+                      compact ? 'text-xs' : 'text-sm lg:text-[15px]'
                     }`}
                   >
                     {hud.playerManpower}
                   </span>
                   {!compact && (
-                    <span className="text-[9px] text-[#93c5fd]/90 font-bold mt-0.5">انسانی</span>
+                    <span className="text-[9px] text-[#cbd5e1] font-bold mt-0.5">انسانی</span>
                   )}
                 </div>
-                <SilverSwordPixelIcon className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
+              </div>
+
+              <span className="w-px h-6 bg-[#c9963e]/40" aria-hidden="true" />
+
+              <div
+                className="flex items-center gap-1.5"
+                title="کل نیروی نظامی امپراتوری شما"
+                aria-label={`کل نیروی نظامی: ${hud.playerMilitary}`}
+              >
+                <GoldCoinStackIcon className={compact ? 'w-4 h-4 shrink-0' : 'w-5 h-5 shrink-0'} />
+                <div className="flex flex-col items-start leading-none">
+                  <span
+                    className={`font-num font-black text-[#fef08a] ${
+                      compact ? 'text-xs' : 'text-sm lg:text-[15px]'
+                    }`}
+                  >
+                    {hud.playerMilitary}
+                  </span>
+                  {!compact && (
+                    <span className="text-[9px] text-[#fde68a]/85 font-bold mt-0.5">نظامی</span>
+                  )}
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        {/* ZOOM & VOLUME TRAY */}
-        <div className="pointer-events-auto shrink-0 self-center">
-          <div className="relative hud-stone-frame p-1">
-            {!compact && <StoneBrassStud className="absolute bottom-0.5 left-0.5 w-2 h-2 z-10" />}
+          {/* Warm Walnut & Gold Zoom Tray (- 1.0x +) */}
+          <div className="relative hud-royal-frame rounded-sm p-1 mt-5 sm:mt-5">
             <div
               dir="ltr"
               className={`hud-wood-tray flex items-center ${
-                compact ? 'gap-1 px-1.5 py-1' : 'gap-2 px-2.5 py-1.5'
+                compact ? 'gap-0.5 p-0.5' : 'gap-1 px-1 py-0.5'
               }`}
             >
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    onZoomOut();
-                  }}
-                  aria-label="کوچک‌نمایی"
-                  title="کوچک‌نمایی"
-                  className={`${
-                    compact ? 'w-7 h-7 text-sm' : 'w-8 h-8 text-base'
-                  } hud-wood-btn font-black text-[#f3bd59] flex items-center justify-center cursor-pointer`}
-                >
-                  −
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    onResetZoom();
-                  }}
-                  aria-label="بازنشانی زوم"
-                  title="بازنشانی زوم به ۱×"
-                  className={`${
-                    compact ? 'h-7 px-1.5 text-[10px]' : 'h-8 px-2 text-xs'
-                  } hud-wood-btn font-num font-black flex items-center justify-center cursor-pointer ${
-                    zoomLevel > 1.05 ? '!border-[#facc15] text-[#fef08a]' : 'text-[#e2d4b7]'
-                  }`}
-                >
-                  {zoomLevel.toFixed(1)}×
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    onZoomIn();
-                  }}
-                  aria-label="بزرگ‌نمایی"
-                  title="بزرگ‌نمایی"
-                  className={`${
-                    compact ? 'w-7 h-7 text-sm' : 'w-8 h-8 text-base'
-                  } hud-wood-btn font-black text-[#f3bd59] flex items-center justify-center cursor-pointer`}
-                >
-                  +
-                </button>
-              </div>
-              <span className="w-px h-5 bg-[#181b22]" aria-hidden="true" />
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    onToggleMute();
-                  }}
-                  aria-label={muted ? 'وصل صدا' : 'قطع صدا'}
-                  className={`${
-                    compact ? 'w-7 h-7' : 'w-8 h-8'
-                  } hud-wood-btn flex items-center justify-center cursor-pointer ${
-                    muted ? '!border-[#f87171]/70' : ''
-                  }`}
-                >
-                  <WoodSpeakerIcon muted={muted} className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
-                </button>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={muted ? 0 : Math.round(masterVolume * 100)}
-                  onChange={(e) => onChangeVolume(Number(e.target.value) / 100)}
-                  aria-label="تنظیم میزان صدا"
-                  className={`${compact ? 'w-12' : 'w-20'} h-1.5 accent-[#f3bd59] cursor-pointer`}
-                />
-                <span
-                  className={`font-num font-bold text-[#fef3c7] ${
-                    compact ? 'text-[10px] w-7' : 'text-xs w-8'
-                  } text-right`}
-                >
-                  {muted ? '۰٪' : `${Math.round(masterVolume * 100)}%`}
-                </span>
-              </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onZoomOut();
+                }}
+                aria-label="کوچک‌نمایی"
+                title="کوچک‌نمایی"
+                className={`${
+                  compact ? 'w-6 h-6 text-xs' : 'w-7 h-7 text-sm'
+                } hud-wood-btn font-black text-[#fde68a] flex items-center justify-center cursor-pointer`}
+              >
+                −
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onResetZoom();
+                }}
+                aria-label="بازنشانی زوم"
+                title="بازنشانی زوم به ۱×"
+                className={`${
+                  compact ? 'h-6 px-1 text-[10px]' : 'h-7 px-2 text-xs'
+                } hud-wood-btn font-num font-black flex items-center justify-center cursor-pointer ${
+                  zoomLevel > 1.05 ? '!border-[#fde047] text-[#fef08a]' : 'text-[#f6e8c8]'
+                }`}
+              >
+                {zoomLevel.toFixed(1)}×
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onZoomIn();
+                }}
+                aria-label="بزرگ‌نمایی"
+                title="بزرگ‌نمایی"
+                className={`${
+                  compact ? 'w-6 h-6 text-xs' : 'w-7 h-7 text-sm'
+                } hud-wood-btn font-black text-[#fde68a] flex items-center justify-center cursor-pointer`}
+              >
+                +
+              </button>
             </div>
           </div>
         </div>
 
-        {/* CENTER ZONE: Royal Crown + Embossed Golden Title + Interactive Vine-Wrapped Balance Bar */}
+        {/* CENTER ZONE: Royal Winged Crown Banner + Jeweled Glossy Balance Bar + Ornate KOTH Sub-Bar */}
         <div className="pointer-events-auto flex-1 min-w-0 flex flex-col items-center justify-start">
-          {/* Royal Crown Crest + Embossed Golden Title */}
-          <div className="relative flex flex-col items-center">
+          {/* Top Winged Crimson-Gold Crest Banner */}
+          <div className="relative flex items-center justify-center">
             {!compact && (
-              <RoyalTitleCrown className="w-8 h-3 -mb-0.5 opacity-95 drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]" />
+              <RoyalWingedCrest
+                side="left"
+                className="w-14 h-8 -ml-3 -mt-1 z-10 drop-shadow-[0_3px_4px_rgba(0,0,0,0.6)]"
+              />
             )}
-            <div className="relative flex items-center justify-center gap-2.5">
-              {!compact && (
-                <div className="flex flex-col items-end gap-1 -translate-y-0.5">
-                  <PixelSparkle className="w-3 h-3 opacity-95" />
-                  <PixelSparkle className="w-2 h-2 opacity-75 translate-x-1" />
-                </div>
-              )}
-              <h1
-                className={`hud-gold-wordmark font-black tracking-tight leading-none whitespace-nowrap ${
-                  compact ? 'text-lg pt-0.5' : 'text-2xl sm:text-3xl lg:text-[34px]'
+
+            <div className="relative flex flex-col items-center z-20">
+              {/* Royal Crown Perched Directly Above Cartouche */}
+              <RoyalTitleCrown
+                className={`${
+                  compact ? 'w-6 h-2.5 -mb-0.5' : 'w-10 h-4 -mb-1'
+                } drop-shadow-[0_2px_4px_rgba(0,0,0,0.75)]`}
+              />
+              {/* Crimson & Gold Cartouche Banner */}
+              <div
+                className={`hud-royal-banner rounded-sm flex items-center justify-center gap-2.5 ${
+                  compact ? 'px-3 py-0.5' : 'px-5 py-1'
                 }`}
               >
-                فتح قلمرو
-              </h1>
-              {!compact && (
-                <div className="flex flex-col items-start gap-1 translate-y-0.5">
-                  <PixelSparkle className="w-2 h-2 opacity-75 -translate-x-1" />
-                  <PixelSparkle className="w-3 h-3 opacity-95" />
-                </div>
-              )}
+                <h1
+                  className={`hud-gold-wordmark font-black leading-none whitespace-nowrap ${
+                    compact ? 'text-xs' : 'text-base sm:text-lg'
+                  }`}
+                >
+                  فتح قلمرو
+                </h1>
+                <span
+                  className={`font-num font-black text-[#fde68a] bg-[#2a0c09]/80 border border-[#d4a34b]/60 px-1.5 py-0.5 rounded-sm leading-none ${
+                    compact ? 'text-[10px]' : 'text-xs'
+                  }`}
+                  title="زمان سپری‌شده نبرد"
+                >
+                  {formatClock(hud.elapsedSeconds)}
+                </span>
+              </div>
             </div>
+
+            {!compact && (
+              <RoyalWingedCrest
+                side="right"
+                className="w-14 h-8 -mr-3 -mt-1 z-10 drop-shadow-[0_3px_4px_rgba(0,0,0,0.6)]"
+              />
+            )}
           </div>
 
-          {/* Interactive Vine-Wrapped Carved Wood & Stone Territorial Balance Bar */}
+          {/* Glossy Gem-Capped Territorial Power Balance Bar */}
           <div
             className={`relative w-full ${
-              compact ? 'max-w-[240px] mt-1' : 'max-w-[510px] lg:max-w-[550px] mt-1.5'
+              compact ? 'max-w-[250px] -mt-0.5' : 'max-w-[510px] lg:max-w-[540px] -mt-0.5'
             }`}
             aria-label="توازن قدرت کشورها"
             onMouseLeave={() => setHoveredFaction(null)}
           >
-            {!compact && (
-              <>
-                <BalanceBarVineCap
-                  side="left"
-                  className="absolute -left-3 -top-1.5 w-6 h-7 z-10"
-                />
-                <BalanceBarVineCap
-                  side="right"
-                  className="absolute -right-3 -top-1.5 w-6 h-7 z-10"
-                />
-              </>
-            )}
+            <div className="relative w-full">
+              {!compact && (
+                <>
+                  <BalanceBarGemCap
+                    side="left"
+                    className="absolute -left-5 top-1/2 -translate-y-1/2 w-8 h-9 z-20 drop-shadow-[0_3px_5px_rgba(0,0,0,0.65)]"
+                  />
+                  <BalanceBarGemCap
+                    side="right"
+                    className="absolute -right-5 top-1/2 -translate-y-1/2 w-8 h-9 z-20 drop-shadow-[0_3px_5px_rgba(0,0,0,0.65)]"
+                  />
+                </>
+              )}
 
-            <div className="hud-wood-tray p-[3px] shadow-[0_5px_14px_rgba(0,0,0,0.7)]">
-              <div
-                className={`w-full overflow-hidden bg-[#182030] border border-[#120b06] flex ${
-                  compact ? 'h-2.5' : 'h-4'
-                }`}
-              >
-                {hud.factionPowers.map((fp) => {
-                  if (fp.territories === 0) return null;
-                  const pct = (fp.territories / totalTerr) * 100;
-                  const isHovered = hoveredFaction?.id === fp.id;
-                  return (
-                    <div
-                      key={fp.id}
-                      onMouseEnter={() => setHoveredFaction(fp)}
-                      style={{
-                        width: `${pct}%`,
-                        backgroundColor: fp.color,
-                        boxShadow: isHovered
-                          ? 'inset 0 0 0 1px #fef08a, inset 0 2px 0 rgba(255,255,255,0.45)'
-                          : 'inset 0 2px 0 rgba(255,255,255,0.3), inset 0 -2px 0 rgba(0,0,0,0.36)',
-                      }}
-                      title={`${fp.name}: ${fp.territories} قلعه · ${fp.totalMilitary !== null ? `${fp.totalMilitary} نظامی` : 'قدرت در مه'}`}
-                      className="h-full transition-[width] duration-300 cursor-help"
-                    />
-                  );
-                })}
+              <div className="hud-gem-bar-frame rounded-sm p-[3px]">
+                <div
+                  className={`relative w-full overflow-hidden bg-[#172234] border border-[#2a1608] flex ${
+                    compact ? 'h-2.5' : 'h-[16px]'
+                  }`}
+                >
+                  {hud.factionPowers.map((fp) => {
+                    if (fp.territories === 0) return null;
+                    const pct = (fp.territories / totalTerr) * 100;
+                    const isHovered = hoveredFaction?.id === fp.id;
+                    return (
+                      <div
+                        key={fp.id}
+                        onMouseEnter={() => setHoveredFaction(fp)}
+                        style={{
+                          width: `${pct}%`,
+                          backgroundColor: fp.color,
+                          boxShadow: isHovered
+                            ? 'inset 0 0 0 1.5px #fef08a'
+                            : 'inset -1px 0 0 rgba(20, 12, 6, 0.45)',
+                        }}
+                        title={`${fp.name}: ${fp.territories} قلعه · ${fp.totalMilitary !== null ? `${fp.totalMilitary} نظامی` : 'قدرت در مه'}`}
+                        className="h-full transition-[width] duration-300 cursor-help relative"
+                      />
+                    );
+                  })}
+                  {/* Glossy Crystal Specular Sheen Overlay */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0"
+                    style={{
+                      background:
+                        'linear-gradient(180deg, rgba(255,255,255,0.52) 0%, rgba(255,255,255,0.14) 44%, rgba(0,0,0,0.12) 52%, rgba(0,0,0,0.28) 100%)',
+                    }}
+                  />
+                </div>
               </div>
             </div>
 
-            {/* Clean Spyglass Readout on Hover OR Quiet Faction Tally + Battle Clock */}
+            {/* Golden Star Faction Tally Ribbon OR Spyglass Hover Readout */}
             {!compact && (
-              <div className="mt-1 h-4 flex items-center justify-center gap-3 text-[11px] hud-pixel-outline">
-                {hoveredFaction ? (
-                  <div className="flex items-center gap-2 text-[#fef3c7] font-bold">
-                    <span
-                      className="inline-block w-2.5 h-2.5 border border-black/80"
-                      style={{ backgroundColor: hoveredFaction.color }}
-                      aria-hidden="true"
-                    />
-                    <span>{hoveredFaction.name}</span>
-                    <span className="text-[#94a3b8]">·</span>
-                    <span className="font-num text-[#fde68a]">
-                      {hoveredFaction.territories} قلعه
-                    </span>
-                    <span className="text-[#94a3b8]">·</span>
-                    <span className="font-num text-[#fca5a5]">
-                      {hoveredFaction.totalMilitary !== null
-                        ? `${hoveredFaction.totalMilitary} نظامی`
-                        : '؟ نظامی'}
-                    </span>
-                  </div>
-                ) : (
-                  <>
+              <div className="mt-0.5 flex items-center justify-center">
+                <div className="bg-[#3d2111]/92 border border-[#c9963e]/80 px-3 py-0.5 rounded-sm shadow-[0_2px_8px_rgba(0,0,0,0.5)] flex items-center justify-center gap-2.5 text-[11px]">
+                  {hoveredFaction ? (
+                    <div className="flex items-center gap-2 text-[#fffbeb] font-bold">
+                      <span
+                        className="inline-block w-2.5 h-2.5 border border-black/80"
+                        style={{ backgroundColor: hoveredFaction.color }}
+                        aria-hidden="true"
+                      />
+                      <span>{hoveredFaction.name}</span>
+                      <span className="text-[#c9963e]">·</span>
+                      <span className="font-num text-[#fde68a]">
+                        {hoveredFaction.territories} قلعه
+                      </span>
+                      <span className="text-[#c9963e]">·</span>
+                      <span className="font-num text-[#fca5a5]">
+                        {hoveredFaction.totalMilitary !== null
+                          ? `${hoveredFaction.totalMilitary} نظامی`
+                          : '؟ نظامی'}
+                      </span>
+                    </div>
+                  ) : (
                     <div className="hidden md:flex items-center gap-2.5">
                       {hud.factionPowers.map((fp) => (
                         <span
@@ -397,30 +374,26 @@ export const TopHudBar = memo(function TopHudBar({
                           }`}
                         >
                           <span
-                            className="inline-block w-2 h-2 border border-black/75 shrink-0"
-                            style={{ backgroundColor: fp.color }}
+                            className="text-[10px] leading-none"
+                            style={{ color: fp.color, textShadow: '0 1px 2px #000' }}
                             aria-hidden="true"
-                          />
-                          <span className="font-num font-bold text-[#f5efe0]">{fp.territories}</span>
+                          >
+                            ★
+                          </span>
+                          <span className="font-num font-black text-[#fffbeb]">{fp.territories}</span>
                         </span>
                       ))}
                     </div>
-                    <span className="hidden md:inline text-[#64748b]" aria-hidden="true">
-                      ·
-                    </span>
-                    <span className="font-num font-bold text-[#fde68a]" title="زمان سپری‌شده نبرد">
-                      {formatClock(hud.elapsedSeconds)}
-                    </span>
-                  </>
-                )}
+                  )}
+                </div>
               </div>
             )}
 
-            {/* King of the Hill Sacred Citadel Live Hold Timer Strip */}
+            {/* Ornate Bronze-Gold King of the Hill Hold Timer Sub-Bar */}
             {hud.mode === 'king_of_the_hill' && (
               <div
                 data-testid="koth-hud-bar"
-                className={`mt-1 w-full hud-stone-inset px-2.5 py-1 flex items-center justify-between gap-2 ${
+                className={`mt-1 w-full hud-royal-frame rounded-sm px-3 py-1 flex items-center justify-between gap-2.5 ${
                   compact ? 'text-[10px]' : 'text-[11px]'
                 }`}
               >
@@ -447,20 +420,21 @@ export const TopHudBar = memo(function TopHudBar({
                         <RoyalTitleCrown className="w-4 h-2 shrink-0" />
                         <span
                           className="inline-block w-2 h-2 border border-black/80 shrink-0"
-                          style={{ backgroundColor: holderFaction ? holderFaction.color : '#94a3b8' }}
+                          style={{ backgroundColor: holderFaction ? holderFaction.color : '#fde68a' }}
                           aria-hidden="true"
                         />
-                        <span className="font-bold text-[#fef3c7] truncate">
+                        <span className="font-bold text-[#fffbeb] truncate">
                           {holderFaction ? `${holderFaction.shortName} (+۲۰٪ رشد)` : 'تاج بی‌طرف'}
                         </span>
                       </div>
 
-                      <div className="flex-1 max-w-[160px] h-2 bg-[#0b1220] border border-black/80 overflow-hidden">
+                      <div className="flex-1 max-w-[170px] h-2 bg-[#1c0e06] border border-[#c9963e]/70 overflow-hidden rounded-xs">
                         <div
                           className="h-full transition-[width] duration-200"
                           style={{
                             width: `${pct}%`,
-                            backgroundColor: activeHold > 0 ? activeFaction.color : '#eab308',
+                            backgroundColor: activeHold > 0 ? activeFaction.color : '#f59e0b',
+                            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.45)',
                           }}
                         />
                       </div>
@@ -469,7 +443,7 @@ export const TopHudBar = memo(function TopHudBar({
                         <span className="text-[#fca5a5]" title="زمان ذخیره‌شده شما">
                           شما {formatClock(playerHold)}
                         </span>
-                        <span className="text-[#64748b]">·</span>
+                        <span className="text-[#c9963e]">·</span>
                         <span className="text-[#fde047]" title="زمان پیشتاز تا ۹۰ ثانیه">
                           {formatClock(bestHold)}/{formatClock(targetSec)}
                         </span>
@@ -482,27 +456,19 @@ export const TopHudBar = memo(function TopHudBar({
           </div>
         </div>
 
-        {/* LEFT ZONE (last child in RTL): Sculpted Mossy Stone Utility Tray with 5 Carved Oak Buttons */}
+        {/* LEFT ZONE (last child in RTL): Ornate Walnut-Gold 5-Button Utility Tray */}
         <div ref={menuWrapRef} className="pointer-events-auto relative shrink-0">
-          <div className="relative hud-stone-frame p-1">
-            {/* Draped Lush Pixel Vines & Corner Brass Studs */}
-            <StoneCornerVine
-              className={`absolute -top-1 -left-1 z-10 ${compact ? 'w-6 h-5' : 'w-9 h-8'}`}
-            />
+          <div className="relative hud-royal-frame rounded-sm p-1">
             {!compact && (
               <>
-                <StoneCornerVine
-                  flipX
-                  className="absolute -top-1 -right-1 z-10 w-6 h-5 opacity-90"
-                />
-                <StoneBrassStud className="absolute bottom-0.5 right-0.5 w-2 h-2 z-10" />
+                <OrnateCornerFlourish className="absolute -top-1.5 -left-1.5 w-5 h-5 z-10" />
+                <OrnateCornerFlourish flipX className="absolute -top-1.5 -right-1.5 w-5 h-5 z-10" />
               </>
             )}
 
-            {/* 5 Chunky Beveled Dark-Oak Buttons ordered visually L->R matching reference: [||] [🔊] [1×] [⚙] [☰] */}
             <div
               dir="ltr"
-              className={`hud-wood-tray flex items-center ${compact ? 'gap-1 p-1' : 'gap-1.5 p-1.5'}`}
+              className={`hud-wood-tray flex items-center ${compact ? 'gap-1 p-0.5' : 'gap-1.5 p-1'}`}
             >
               {/* 1. Pause [P] */}
               <button
@@ -513,7 +479,7 @@ export const TopHudBar = memo(function TopHudBar({
                 }}
                 aria-label="توقف بازی (P)"
                 title="توقف بازی (کلید P)"
-                className={`relative ${btnSize} hud-wood-btn flex items-center justify-center cursor-pointer`}
+                className={`relative ${btnSize} hud-wood-btn rounded-xs flex items-center justify-center cursor-pointer`}
               >
                 <WoodPauseIcon className={iconSize} />
                 {!compact && (
@@ -535,8 +501,8 @@ export const TopHudBar = memo(function TopHudBar({
                   }}
                   aria-label="تنظیمات صدا"
                   title="تنظیم میزان صدا و قطع/وصل"
-                  className={`relative ${btnSize} hud-wood-btn flex items-center justify-center cursor-pointer ${
-                    muted ? '!border-[#f87171]/70' : soundMenuOpen ? '!border-[#fde047]' : ''
+                  className={`relative ${btnSize} hud-wood-btn rounded-xs flex items-center justify-center cursor-pointer ${
+                    muted ? '!border-[#f87171]/80' : soundMenuOpen ? '!border-[#fde047]' : ''
                   }`}
                 >
                   <WoodSpeakerIcon muted={muted} className={iconSize} />
@@ -548,11 +514,11 @@ export const TopHudBar = memo(function TopHudBar({
                 </button>
 
                 {soundMenuOpen && (
-                  <div className="absolute left-0 top-full mt-2 w-56 hud-stone-frame p-1 z-50">
+                  <div className="absolute left-0 top-full mt-2 w-56 hud-royal-frame rounded-sm p-1 z-50">
                     <div className="hud-wood-tray p-2.5 flex flex-col gap-2 text-xs font-bold">
-                      <div className="flex items-center justify-between text-[11px] text-[#d6b472]">
+                      <div className="flex items-center justify-between text-[11px] text-[#f3ce72]">
                         <span>میزان صدا</span>
-                        <span className="font-num text-[#fef3c7]">
+                        <span className="font-num text-[#fffbeb]">
                           {muted ? '۰٪ (قطع)' : `${Math.round(masterVolume * 100)}٪`}
                         </span>
                       </div>
@@ -596,14 +562,14 @@ export const TopHudBar = memo(function TopHudBar({
                 }}
                 aria-label={`سرعت بازی ${speedLabel} (F)`}
                 title="تغییر سرعت بازی: ۱× / ۱.۵× / ۲× (کلید F)"
-                className={`relative ${btnSize} hud-wood-btn flex items-center justify-center cursor-pointer ${
-                  gameSpeed > 1 ? '!border-[#facc15] hud-wood-btn-ready' : ''
+                className={`relative ${btnSize} hud-wood-btn rounded-xs flex items-center justify-center cursor-pointer ${
+                  gameSpeed > 1 ? '!border-[#fde047] hud-wood-btn-ready' : ''
                 }`}
               >
                 <span
                   className={`font-num font-black leading-none ${
                     compact ? 'text-[11px]' : 'text-sm'
-                  } ${gameSpeed > 1 ? 'text-[#fef08a]' : 'text-[#f3bd59]'}`}
+                  } ${gameSpeed > 1 ? 'text-[#fef08a]' : 'text-[#f3ce72]'}`}
                 >
                   {speedLabel}
                 </span>
@@ -624,7 +590,7 @@ export const TopHudBar = memo(function TopHudBar({
                 }}
                 aria-label="راهنمای کلیدهای میانبر و تنظیمات (H)"
                 title="راهنمای کلیدهای میانبر (کلید H)"
-                className={`relative ${btnSize} hud-wood-btn flex items-center justify-center cursor-pointer`}
+                className={`relative ${btnSize} hud-wood-btn rounded-xs flex items-center justify-center cursor-pointer`}
               >
                 <WoodGearIcon className={iconSize} />
                 {!compact && (
@@ -645,7 +611,7 @@ export const TopHudBar = memo(function TopHudBar({
                 }}
                 aria-label="منوی سریع بازی"
                 title="منوی سریع: موسیقی، نقشه جدید و گزارش نبرد"
-                className={`relative ${btnSize} hud-wood-btn flex items-center justify-center cursor-pointer ${
+                className={`relative ${btnSize} hud-wood-btn rounded-xs flex items-center justify-center cursor-pointer ${
                   menuOpen ? '!border-[#fde047]' : ''
                 }`}
               >
@@ -654,17 +620,17 @@ export const TopHudBar = memo(function TopHudBar({
             </div>
           </div>
 
-          {/* Sculpted Stone & Oak Quick Menu Popover */}
+          {/* Ornate Walnut-Gold Quick Menu Popover */}
           {menuOpen && (
             <div
               role="menu"
               aria-label="منوی ابزارهای بازی"
-              className="absolute left-0 top-full mt-2 w-60 hud-stone-frame p-1 z-50"
+              className="absolute left-0 top-full mt-2 w-60 hud-royal-frame rounded-sm p-1 z-50"
             >
               <div className="hud-wood-tray p-2 flex flex-col gap-1.5 text-xs font-bold">
-                <div className="flex items-center justify-between px-1 pb-1 border-b border-[#573b27]/50 text-[11px] text-[#d6b472]">
+                <div className="flex items-center justify-between px-1 pb-1 border-b border-[#c9963e]/35 text-[11px] text-[#f3ce72]">
                   <span>ابزارهای فرماندهی</span>
-                  <span className="font-num text-[#fef3c7]">{formatClock(hud.elapsedSeconds)}</span>
+                  <span className="font-num text-[#fffbeb]">{formatClock(hud.elapsedSeconds)}</span>
                 </div>
 
                 <button

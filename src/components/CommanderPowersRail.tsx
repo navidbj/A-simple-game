@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { COMMANDER_POWERS } from '../game/constants';
 import type { HudSnapshot, PowerType } from '../game/types';
-import { RichPowerIcon, StoneBrassStud } from './HudOrnaments';
+import { RichPowerIcon, RoyalTitleCrown } from './HudOrnaments';
 
 interface CommanderPowersRailProps {
   hud: HudSnapshot;
@@ -28,20 +28,17 @@ export const CommanderPowersRail = memo(function CommanderPowersRail({
       aria-label="مهارت‌های فرماندهی"
       className={`absolute z-25 select-none ${
         compact
-          ? 'left-1.5 top-2'
-          : 'left-1.5 top-2.5 xl:left-[2px] xl:top-1/2 xl:-translate-y-1/2'
+          ? 'left-1.5 top-14'
+          : 'left-1.5 top-1/2 -translate-y-1/2 lg:left-[4px]'
       }`}
     >
-      {/* Sculpted Stone & Grained Oak Vertical Ability Dock */}
-      <div className="relative hud-stone-frame p-[3px]">
+      {/* Ornate Carved Walnut & Gold Vertical Ability Dock */}
+      <div className="relative hud-royal-frame rounded-sm p-[3px]">
         {!compact && (
-          <>
-            <StoneBrassStud className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 z-20" />
-            <StoneBrassStud className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 z-20" />
-          </>
+          <RoyalTitleCrown className="absolute -top-2.5 left-1/2 -translate-x-1/2 w-6 h-2.5 z-20 drop-shadow-[0_2px_3px_rgba(0,0,0,0.7)]" />
         )}
 
-        <div className="hud-wood-tray p-1 flex flex-col items-center gap-1">
+        <div className="hud-wood-tray p-1 flex flex-col items-center gap-1.5">
           {POWER_ITEMS.map(({ type, shortLabel }) => {
             const cfg = COMMANDER_POWERS[type];
             const cd = hud.powers.cooldowns[type];
@@ -77,19 +74,18 @@ export const CommanderPowersRail = memo(function CommanderPowersRail({
                     onTriggerPower(type);
                   }}
                   aria-label={`${cfg.name} [${cfg.hotkey}] — ${cfg.shortEffect}${cd > 0 ? ` (آماده‌سازی ${Math.ceil(cd)} ثانیه)` : ''}`}
-                  className={`relative overflow-hidden ${
+                  className={`relative overflow-hidden rounded-xs ${
                     showRadiantFrame
                       ? 'hud-wood-btn hud-power-radiant text-[#f0f9ff] cursor-pointer'
                       : !disabled
-                        ? 'hud-wood-btn text-[#f5eedc] cursor-pointer'
-                        : 'hud-wood-btn text-[#8a7a69] cursor-not-allowed'
+                        ? 'hud-wood-btn text-[#fffbeb] cursor-pointer'
+                        : 'hud-wood-btn text-[#9a8772] cursor-not-allowed'
                   } flex flex-col items-center justify-center gap-0.5 ${
                     compact
                       ? 'w-[42px] h-[44px] px-0.5 py-0.5'
-                      : 'w-[46px] h-[54px] xl:w-[42px] xl:h-[56px] px-0.5 py-1'
+                      : 'w-[44px] h-[54px] px-0.5 py-1'
                   }`}
                 >
-                  {/* Engraved Brass Corner Keycap (Desktop) */}
                   {!compact && (
                     <span
                       aria-hidden="true"
@@ -99,11 +95,10 @@ export const CommanderPowersRail = memo(function CommanderPowersRail({
                     </span>
                   )}
 
-                  {/* Cooldown Vertical Curtain Overlay */}
                   {cooldownPct > 0 && (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 bottom-0 bg-[#0c0806]/68 border-t border-[#fde68a]/40 z-10 transition-[height] duration-150"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 bg-[#140a05]/72 border-t border-[#fde68a]/45 z-10 transition-[height] duration-150"
                       style={{ height: `${cooldownPct}%` }}
                     />
                   )}
@@ -130,7 +125,6 @@ export const CommanderPowersRail = memo(function CommanderPowersRail({
                     )}
                   </span>
 
-                  {/* Active Duration Bar along bottom edge */}
                   {activePct > 0 && (
                     <span
                       aria-hidden="true"
@@ -140,20 +134,20 @@ export const CommanderPowersRail = memo(function CommanderPowersRail({
                   )}
                 </button>
 
-                {/* Desktop Carved-Wood Tactical Tooltip opening cleanly inward (to the right) */}
+                {/* Desktop Ornate Wood Tooltip opening cleanly inward */}
                 {!compact && (
                   <div
                     role="tooltip"
-                    className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-100 absolute left-full ml-2.5 top-1/2 -translate-y-1/2 w-52 hud-stone-frame p-1 z-50"
+                    className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-100 absolute left-full ml-2.5 top-1/2 -translate-y-1/2 w-52 hud-royal-frame rounded-sm p-1 z-50"
                   >
                     <div className="hud-wood-tray px-3 py-2 text-right">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-black text-[#fde68a]">{cfg.name}</span>
-                        <span className="font-num text-[10px] text-[#cbd5e1]">
+                        <span className="font-num text-[10px] text-[#e2d4b7]">
                           [{cfg.hotkey}]
                         </span>
                       </div>
-                      <p className="mt-1 text-[11px] leading-snug text-[#f5eedc]">
+                      <p className="mt-1 text-[11px] leading-snug text-[#fffbeb]">
                         {cfg.shortEffect}
                       </p>
                       {cd > 0 && (

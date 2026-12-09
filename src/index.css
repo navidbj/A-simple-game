@@ -15,8 +15,8 @@
     margin: 0;
     padding: 0;
     font-family: var(--font-sans);
-    background-color: #0a1a30;
-    color: #ede7d9;
+    background-color: #1c4c78;
+    color: #f4ebd8;
     user-select: none;
     -webkit-user-select: none;
     overscroll-behavior: none;
@@ -38,176 +38,249 @@
 }
 
 /* ==========================================================================
-   16-BIT SCULPTED STONE, GRAINED OAK WOOD & ROYAL BRASS RPG HUD SYSTEM
+   ROYAL CARVED WALNUT, BURNISHED GOLD FILIGREE & PAINTED 16-BIT RPG HUD
    ========================================================================== */
 
-/* Sculpted weathered ashlar masonry stone outer bezel */
-.hud-stone-frame {
+/* Warm ornate walnut-and-brass outer frame (matches reference carved wood + double gold trim) */
+.hud-stone-frame,
+.hud-royal-frame {
   contain: layout style;
   background:
-    repeating-linear-gradient(
-      90deg,
-      rgba(255, 255, 255, 0.045) 0px,
-      rgba(255, 255, 255, 0.045) 38px,
-      rgba(8, 10, 14, 0.42) 38px,
-      rgba(8, 10, 14, 0.42) 41px,
-      rgba(255, 255, 255, 0.06) 41px,
-      rgba(255, 255, 255, 0.06) 43px
-    ),
     repeating-linear-gradient(
       180deg,
-      rgba(255, 255, 255, 0.03) 0px,
-      rgba(255, 255, 255, 0.03) 14px,
-      rgba(10, 12, 16, 0.18) 14px,
-      rgba(10, 12, 16, 0.18) 16px
+      rgba(255, 214, 145, 0.045) 0px,
+      rgba(255, 214, 145, 0.045) 4px,
+      rgba(16, 7, 2, 0.16) 4px,
+      rgba(16, 7, 2, 0.16) 8px
     ),
-    linear-gradient(180deg, #747a85 0%, #585d66 16%, #41454d 78%, #2a2d34 100%);
-  border: 3px solid #13151a;
+    linear-gradient(180deg, #633b21 0%, #4b2b17 48%, #321b0d 100%);
+  border: 2px solid #c9963e;
   box-shadow:
-    inset 0 2px 0 rgba(226, 232, 240, 0.38),
-    inset 0 -3px 0 rgba(14, 16, 22, 0.8),
-    inset 2px 0 0 rgba(203, 213, 225, 0.22),
-    inset -2px 0 0 rgba(14, 16, 22, 0.6),
-    0 7px 14px rgba(3, 8, 18, 0.72);
+    0 0 0 2px #211007,
+    inset 0 1px 0 rgba(254, 240, 178, 0.55),
+    inset 0 -2px 0 rgba(20, 9, 3, 0.85),
+    0 6px 18px rgba(6, 15, 28, 0.62);
 }
 
-/* Deeply carved charcoal-slate stone cavity */
+/* Recessed warm mahogany-slate info plaque with fine gold trim */
 .hud-stone-inset {
   contain: layout style;
-  background:
-    repeating-linear-gradient(
-      90deg,
-      rgba(255, 255, 255, 0.015) 0px,
-      rgba(255, 255, 255, 0.015) 24px,
-      rgba(0, 0, 0, 0.12) 24px,
-      rgba(0, 0, 0, 0.12) 26px
-    ),
-    linear-gradient(180deg, #252830 0%, #343842 52%, #2c3038 100%);
-  border: 2px solid #14161c;
+  background: linear-gradient(180deg, #1b283b 0%, #152132 52%, #101926 100%);
+  border: 1.5px solid #b58438;
   box-shadow:
-    inset 0 3px 5px rgba(8, 10, 14, 0.72),
-    inset 0 -1px 0 rgba(226, 232, 240, 0.16);
+    inset 0 2px 6px rgba(4, 10, 20, 0.72),
+    inset 0 -1px 0 rgba(254, 232, 162, 0.22),
+    0 2px 6px rgba(6, 12, 22, 0.45);
 }
 
-/* Rich grained walnut & aged oak interior plank tray */
+/* Rich dark walnut interior plank tray */
 .hud-wood-tray {
   background:
     repeating-linear-gradient(
       180deg,
-      rgba(255, 214, 153, 0.04) 0px,
-      rgba(255, 214, 153, 0.04) 5px,
-      rgba(12, 6, 2, 0.16) 5px,
-      rgba(12, 6, 2, 0.16) 9px,
-      rgba(255, 198, 128, 0.025) 9px,
-      rgba(255, 198, 128, 0.025) 14px
+      rgba(255, 216, 152, 0.045) 0px,
+      rgba(255, 216, 152, 0.045) 5px,
+      rgba(14, 6, 2, 0.16) 5px,
+      rgba(14, 6, 2, 0.16) 10px
     ),
-    linear-gradient(180deg, #4b3221 0%, #372316 48%, #27180e 100%);
-  border: 2px solid #150c07;
+    linear-gradient(180deg, #4b2d19 0%, #3a2112 52%, #29160b 100%);
+  border: 1.5px solid #8a5e27;
   box-shadow:
-    inset 0 2px 0 rgba(204, 148, 92, 0.28),
-    inset 0 -2px 0 rgba(10, 5, 2, 0.82);
+    inset 0 1px 0 rgba(246, 205, 130, 0.28),
+    inset 0 -2px 0 rgba(14, 7, 2, 0.82);
 }
 
-/* Tactile beveled carved-wood tile with warm bronze rim & WCAG focus ring */
+/* Full-width ornate bottom command dock plank */
+.hud-royal-dock {
+  background:
+    repeating-linear-gradient(
+      180deg,
+      rgba(255, 220, 160, 0.04) 0px,
+      rgba(255, 220, 160, 0.04) 6px,
+      rgba(16, 7, 2, 0.15) 6px,
+      rgba(16, 7, 2, 0.15) 12px
+    ),
+    linear-gradient(180deg, #5d3720 0%, #442614 32%, #311a0d 82%, #241208 100%);
+  border-top: 2px solid #d4a34b;
+  box-shadow:
+    0 -2px 0 #1f1006,
+    inset 0 2px 0 rgba(254, 240, 180, 0.42),
+    inset 0 -3px 6px rgba(12, 5, 2, 0.85),
+    0 -6px 20px rgba(7, 18, 34, 0.42);
+}
+
+/* Tactile beveled carved-wood & gold button */
 .hud-wood-btn {
   background:
-    linear-gradient(
-      180deg,
-      rgba(255, 224, 178, 0.09) 0%,
-      rgba(255, 224, 178, 0) 28%
-    ),
-    linear-gradient(180deg, #694830 0%, #523622 48%, #3c2617 100%);
-  border: 2px solid #160d07;
+    linear-gradient(180deg, rgba(255, 232, 182, 0.14) 0%, rgba(255, 232, 182, 0) 34%),
+    linear-gradient(180deg, #74492b 0%, #58351e 50%, #3f2413 100%);
+  border: 1.5px solid #b8853a;
   box-shadow:
-    inset 0 2px 0 rgba(235, 189, 134, 0.36),
-    inset 2px 0 0 rgba(214, 162, 108, 0.2),
-    inset 0 -3px 0 rgba(18, 9, 4, 0.82),
-    inset -2px 0 0 rgba(18, 9, 4, 0.56),
-    0 2px 0 rgba(8, 4, 2, 0.9);
+    0 0 0 1px #1e0f06,
+    inset 0 1.5px 0 rgba(254, 232, 174, 0.44),
+    inset 0 -2.5px 0 rgba(22, 10, 4, 0.82),
+    0 2px 4px rgba(8, 4, 2, 0.55);
   transition: transform 90ms ease, filter 120ms ease, border-color 120ms ease, box-shadow 140ms ease;
 }
 
 .hud-wood-btn:hover:not(:disabled) {
-  filter: brightness(1.13);
-  border-color: #eab308;
+  filter: brightness(1.12);
+  border-color: #fde047;
   box-shadow:
-    inset 0 2px 0 rgba(254, 240, 138, 0.48),
-    inset 0 -3px 0 rgba(24, 12, 5, 0.82),
-    0 0 10px rgba(234, 179, 8, 0.28);
+    0 0 0 1px #1e0f06,
+    inset 0 1.5px 0 rgba(254, 249, 195, 0.6),
+    inset 0 -2.5px 0 rgba(24, 12, 5, 0.82),
+    0 0 10px rgba(250, 204, 21, 0.34);
 }
 
 .hud-wood-btn:active:not(:disabled) {
   transform: translateY(1px);
   box-shadow:
-    inset 0 2px 3px rgba(14, 7, 3, 0.82),
-    inset 0 -1px 0 rgba(226, 178, 122, 0.22);
+    0 0 0 1px #1e0f06,
+    inset 0 2px 4px rgba(14, 7, 3, 0.82);
 }
 
 .hud-wood-btn:focus-visible,
 .hud-gold-tile:focus-visible,
+.hud-medallion-gold:focus-visible,
 .hud-focus-ring:focus-visible {
   outline: 2px solid #fde047;
   outline-offset: 2px;
   z-index: 25;
 }
 
-.hud-wood-btn:disabled {
-  background: linear-gradient(180deg, #3b2a1f 0%, #2e2017 55%, #241811 100%);
-  border-color: #19100a;
+.hud-wood-btn:disabled:not(.hud-bcard-barracks):not(.hud-bcard-tower):not(.hud-bcard-mine):not(.hud-bcard-forge):not(.hud-bcard-port) {
+  background: linear-gradient(180deg, #432c1d 0%, #332014 55%, #26170e 100%);
+  border-color: #6b4e2b;
   box-shadow:
-    inset 0 1px 0 rgba(160, 124, 92, 0.14),
+    0 0 0 1px #1a0d06,
+    inset 0 1px 0 rgba(196, 152, 98, 0.14),
     inset 0 -2px 0 rgba(12, 7, 4, 0.72);
 }
 
-/* Ready-to-build / ready-to-upgrade warm amber rim highlight */
+/* Ornate Enamel-Tinted Building Cards matching reference (Barracks Crimson, Tower Forest, Mine Earth, Forge Ember, Port Navy) */
+.hud-bcard-barracks {
+  background: linear-gradient(180deg, #742527 0%, #52191b 56%, #391113 100%);
+}
+.hud-bcard-tower {
+  background: linear-gradient(180deg, #2d5a3f 0%, #20422e 56%, #162e20 100%);
+}
+.hud-bcard-mine {
+  background: linear-gradient(180deg, #5d4a37 0%, #443527 56%, #2f241a 100%);
+}
+.hud-bcard-forge {
+  background: linear-gradient(180deg, #6e3c24 0%, #502a18 56%, #381c10 100%);
+}
+.hud-bcard-port {
+  background: linear-gradient(180deg, #26405e 0%, #1b2e46 56%, #122032 100%);
+}
+
+.hud-wood-btn.hud-bcard-barracks:disabled,
+.hud-wood-btn.hud-bcard-tower:disabled,
+.hud-wood-btn.hud-bcard-mine:disabled,
+.hud-wood-btn.hud-bcard-forge:disabled,
+.hud-wood-btn.hud-bcard-port:disabled {
+  filter: saturate(0.78) brightness(0.84);
+  border-color: #8f6932;
+  box-shadow:
+    0 0 0 1px #1a0d06,
+    inset 0 1px 0 rgba(242, 206, 142, 0.2),
+    inset 0 -2px 0 rgba(12, 7, 4, 0.76);
+}
+
+/* Ready-to-build / ready-to-upgrade golden highlight */
 .hud-wood-btn-ready {
-  border-color: #ca8a04;
+  border-color: #f5c352;
   box-shadow:
-    inset 0 2px 0 rgba(254, 240, 138, 0.42),
-    inset 0 -3px 0 rgba(24, 12, 4, 0.82),
-    0 0 8px rgba(234, 179, 8, 0.22);
+    0 0 0 1px #201006,
+    inset 0 1.5px 0 rgba(254, 243, 180, 0.52),
+    inset 0 -2.5px 0 rgba(24, 12, 4, 0.82),
+    0 0 10px rgba(245, 195, 82, 0.34);
 }
 
-/* Upgraded building wood button (Lv.1 / Lv.2 inlaid bronze-emerald oak) */
+/* Upgraded building wood button (Lv.1 / Lv.2 inlaid bronze-gold) */
 .hud-wood-btn-upgraded {
-  background: linear-gradient(180deg, #4f4225 0%, #3d301a 50%, #2c2111 100%);
-  border: 2px solid #b88c34;
+  border-color: #eab308;
   box-shadow:
-    inset 0 2px 0 rgba(250, 214, 120, 0.4),
+    0 0 0 1px #1f0f06,
+    inset 0 2px 0 rgba(254, 240, 158, 0.46),
     inset 0 -3px 0 rgba(20, 14, 6, 0.82),
-    0 2px 0 rgba(10, 6, 3, 0.88);
+    0 2px 5px rgba(10, 6, 3, 0.65);
 }
 
-/* Maxed Lv.3 building button (Royal Gilded Gold Oak) */
+/* Maxed Lv.3 building button (Royal Gilded Gold) */
 .hud-wood-btn-maxed {
-  background: linear-gradient(180deg, #7c5b1b 0%, #593e10 52%, #3d2808 100%);
-  border: 2px solid #facc15;
+  background: linear-gradient(180deg, #8f681d 0%, #684811 52%, #472e09 100%);
+  border-color: #fde047;
   box-shadow:
-    inset 0 2px 0 rgba(254, 249, 195, 0.58),
+    0 0 0 1px #241404,
+    inset 0 2px 0 rgba(254, 249, 195, 0.62),
     inset 0 -3px 0 rgba(48, 30, 5, 0.85),
-    0 0 12px rgba(250, 204, 21, 0.34);
+    0 0 14px rgba(250, 204, 21, 0.42);
 }
 
-/* Emerald / Crimson / Teal Tactical Mini-Button Variants */
+/* Emerald / Crimson Tactical Mini-Button Variants */
 .hud-wood-emerald {
-  background: linear-gradient(180deg, #27533c 0%, #1d402d 52%, #152e20 100%);
-  border-color: #34d399;
+  background: linear-gradient(180deg, #2e6645 0%, #204b32 52%, #173724 100%);
+  border-color: #5eead4;
 }
 
 .hud-wood-crimson {
-  background: linear-gradient(180deg, #6e2624 0%, #551b1a 52%, #3e1211 100%);
-  border-color: #f87171;
+  background: linear-gradient(180deg, #8b2826 0%, #691b1a 52%, #4a1211 100%);
+  border-color: #fca5a5;
 }
 
-/* Iconic Bright Gold Ornate Send Ratio Medallion ("50% اعزام") */
+/* Glossy Royal Crimson Cartouche Banner behind "فتح قلمرو" */
+.hud-royal-banner {
+  background:
+    linear-gradient(180deg, rgba(255, 224, 178, 0.16) 0%, rgba(255, 224, 178, 0) 42%),
+    linear-gradient(180deg, #6d261f 0%, #4b1815 54%, #310e0c 100%);
+  border: 2px solid #e4b451;
+  box-shadow:
+    0 0 0 1.5px #220d08,
+    inset 0 1.5px 0 rgba(254, 243, 199, 0.56),
+    inset 0 -2px 0 rgba(36, 9, 7, 0.88),
+    0 4px 12px rgba(8, 16, 30, 0.58);
+}
+
+/* Glossy Gem-Encrusted Territorial Balance Bar Track */
+.hud-gem-bar-frame {
+  background: linear-gradient(180deg, #f3c96b 0%, #c48829 48%, #784810 100%);
+  border: 1.5px solid #2b1606;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 251, 224, 0.8),
+    inset 0 -1.5px 0 rgba(78, 42, 6, 0.85),
+    0 4px 14px rgba(6, 15, 30, 0.62);
+}
+
+/* Circular Radiant Gold Dispatch Medallion ("50% اعزام نیرو") */
+.hud-medallion-gold {
+  background:
+    radial-gradient(circle at 38% 28%, #fffbeb 0%, #fde68a 30%, #f5b92a 66%, #c97710 100%);
+  border: 3px solid #f7d674;
+  box-shadow:
+    0 0 0 2px #422206,
+    inset 0 2px 4px rgba(255, 255, 240, 0.88),
+    inset 0 -4px 8px rgba(133, 64, 9, 0.72),
+    0 4px 16px rgba(245, 178, 32, 0.44);
+  transition: transform 90ms ease, filter 120ms ease;
+}
+
+.hud-medallion-gold:hover {
+  filter: brightness(1.06);
+}
+
+.hud-medallion-gold:active {
+  transform: scale(0.97);
+}
+
+/* Iconic Bright Gold Ornate Tile fallback (compact / modals) */
 .hud-gold-tile {
   background: linear-gradient(180deg, #fef08a 0%, #f5b924 44%, #d4790f 100%);
-  border: 3px solid #593308;
+  border: 2.5px solid #593308;
   box-shadow:
     inset 0 2px 0 #fefce8,
-    inset 2px 0 0 rgba(254, 249, 195, 0.78),
     inset 0 -3px 0 #92400e,
-    inset -2px 0 0 rgba(146, 64, 14, 0.68),
     0 0 0 1px #fcd34d,
     0 4px 14px rgba(245, 158, 11, 0.36);
   transition: transform 90ms ease, filter 120ms ease;
@@ -221,74 +294,108 @@
   transform: translateY(1px);
 }
 
-/* Radiant Electric-Blue & Gold Highlighted Power Tile ("یورش" / Active Shield) */
+/* Sculpted Royal Crimson & Brass Primary Action CTA ("شروع نبرد") */
+.hud-crimson-cta {
+  background:
+    linear-gradient(180deg, rgba(255, 224, 178, 0.22) 0%, rgba(255, 224, 178, 0) 34%),
+    linear-gradient(180deg, #dc2626 0%, #b91c1c 52%, #7f1d1d 100%);
+  border: 2.5px solid #f0be59;
+  box-shadow:
+    0 0 0 1.5px #320909,
+    inset 0 2px 0 rgba(254, 202, 202, 0.56),
+    inset 0 -3px 0 rgba(69, 10, 10, 0.9),
+    0 6px 18px rgba(185, 28, 28, 0.45);
+  transition: transform 90ms ease, filter 120ms ease, box-shadow 140ms ease;
+}
+
+.hud-crimson-cta:hover {
+  filter: brightness(1.09);
+  border-color: #fef08a;
+}
+
+.hud-crimson-cta:active {
+  transform: translateY(1px);
+}
+
+.hud-crimson-cta:focus-visible {
+  outline: 2px solid #fde047;
+  outline-offset: 2px;
+}
+
+/* Active inlaid gilded-brass oak selector tile (Title War-Room choices) */
+.hud-wood-btn-active {
+  background:
+    linear-gradient(180deg, rgba(254, 249, 195, 0.24) 0%, rgba(254, 249, 195, 0) 36%),
+    linear-gradient(180deg, #9a6e1f 0%, #754e13 52%, #52340b 100%);
+  border-color: #fde047;
+  box-shadow:
+    0 0 0 1px #1f1004,
+    inset 0 2px 0 rgba(254, 249, 195, 0.55),
+    inset 0 -3px 0 rgba(48, 28, 4, 0.88),
+    0 0 10px rgba(250, 204, 21, 0.34);
+}
+
+/* Radiant Sapphire-Gold Illuminated Power Tile ("یورش" / Active Shield) */
 .hud-power-radiant {
   background: radial-gradient(
-    circle at 50% 40%,
-    rgba(125, 211, 252, 0.58) 0%,
-    rgba(37, 99, 235, 0.48) 44%,
-    #253754 78%,
-    #1a2335 100%
+    circle at 50% 42%,
+    rgba(125, 211, 252, 0.68) 0%,
+    rgba(37, 99, 235, 0.58) 48%,
+    #1e3a6e 82%,
+    #132345 100%
   );
   border: 2px solid #fde047;
   box-shadow:
-    inset 0 0 14px rgba(186, 230, 253, 0.62),
-    inset 0 2px 0 rgba(254, 249, 195, 0.78),
-    0 0 16px rgba(56, 189, 248, 0.6),
-    0 0 5px rgba(253, 224, 71, 0.78);
+    inset 0 0 14px rgba(186, 230, 253, 0.72),
+    inset 0 1.5px 0 rgba(254, 249, 195, 0.86),
+    0 0 16px rgba(56, 189, 248, 0.64),
+    0 0 6px rgba(253, 224, 71, 0.82);
 }
 
-/* Engraved dark-brass corner hotkey cap */
+/* Engraved brass corner hotkey badge */
 .hud-keycap {
-  background: #1d120a;
-  border: 1px solid #6e4e32;
-  color: #e2c799;
-  box-shadow: inset 0 1px 0 rgba(255, 228, 179, 0.16);
+  background: linear-gradient(180deg, #3b2210 0%, #221207 100%);
+  border: 1px solid #c9963e;
+  color: #fde68a;
+  box-shadow: inset 0 1px 0 rgba(255, 236, 180, 0.24);
 }
 
-/* Carved dark wood groove separator with brass stud */
+/* Carved dark wood groove separator with brass bead */
 .hud-wood-divider {
-  width: 7px;
-  background: linear-gradient(90deg, #160d07 0%, #573b27 48%, #160d07 100%);
-  box-shadow: inset 0 1px 0 rgba(226, 178, 122, 0.22);
+  width: 4px;
+  background: linear-gradient(90deg, #1a0d06 0%, #b58438 50%, #1a0d06 100%);
+  opacity: 0.75;
 }
 
-/* Embossed Golden Display Wordmark ("فتح قلمرو") */
+/* Embossed Golden Display Wordmark ("فتح قلمرو") — zero letter-spacing preserves Persian ligatures */
 .hud-gold-wordmark {
   color: #fef08a;
+  letter-spacing: 0;
   text-shadow:
-    0 2px 0 #8a4607,
-    0 4px 0 #3f1d04,
-    2px 0 0 #3f1d04,
-    -2px 0 0 #3f1d04,
-    0 -1px 0 #3f1d04,
-    0 0 18px rgba(251, 191, 36, 0.52);
+    0 1.5px 0 #9a5208,
+    0 3px 0 #3f1c04,
+    1.5px 0 0 #3f1c04,
+    -1.5px 0 0 #3f1c04,
+    0 -1px 0 #3f1c04,
+    0 0 16px rgba(251, 191, 36, 0.58);
 }
 
-/* Crisp pixel outline shadow for top-right "قلمرو 1/16" readout */
+/* Crisp outline shadow for floating ocean HUD counters */
 .hud-pixel-outline {
   text-shadow:
-    0 2px 0 #08101e,
-    2px 0 0 #08101e,
-    -2px 0 0 #08101e,
-    0 -1px 0 #08101e,
-    0 4px 10px rgba(0, 0, 0, 0.72);
+    0 2px 0 #09182c,
+    1.5px 0 0 #09182c,
+    -1.5px 0 0 #09182c,
+    0 -1px 0 #09182c,
+    0 3px 8px rgba(4, 12, 24, 0.78);
 }
 
-/* Wooden vertical map-table side rail with brass tack bands */
+/* Wooden vertical map-table side rail with golden trim */
 .hud-side-rail {
-  background:
-    repeating-linear-gradient(
-      180deg,
-      rgba(255, 224, 166, 0.08) 0px,
-      rgba(255, 224, 166, 0.08) 2px,
-      transparent 2px,
-      transparent 64px
-    ),
-    linear-gradient(90deg, #1b100a 0%, #4f3320 38%, #63412a 56%, #28170e 100%);
+  background: linear-gradient(90deg, #1d0f07 0%, #57341e 32%, #704326 52%, #3a2010 82%, #1d0f07 100%);
   box-shadow:
-    inset 1px 0 0 rgba(226, 178, 122, 0.28),
-    inset -1px 0 0 rgba(10, 6, 3, 0.88);
+    inset 1.5px 0 0 rgba(235, 187, 94, 0.58),
+    inset -1.5px 0 0 rgba(235, 187, 94, 0.42);
 }
 
 @keyframes hud-subtle-pulse {

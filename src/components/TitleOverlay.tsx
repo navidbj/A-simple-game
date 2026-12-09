@@ -1,6 +1,12 @@
 import { DIFFICULTIES, GAME_MODES, MAP_PRESETS } from '../game/constants';
 import type { Difficulty, GameMode, MapPreset } from '../game/types';
 import { CitadelCrestSvg, MapDiceIcon } from './GameIcons';
+import {
+  MapPresetThumbSvg,
+  OrnateCornerFlourish,
+  PixelSparkle,
+  RoyalTitleCrown,
+} from './HudOrnaments';
 
 interface TitleOverlayProps {
   difficulty: Difficulty;
@@ -32,312 +38,331 @@ export function TitleOverlay({
   if (isShortLandscape) {
     return (
       <div
-        className="fixed inset-0 z-30 flex items-center justify-center p-2.5"
+        className="fixed inset-0 z-30 flex items-center justify-start p-2.5"
         style={{
           background:
-            'radial-gradient(ellipse at 50% 45%, rgba(12, 22, 38, 0.62) 0%, rgba(9, 15, 26, 0.92) 78%)',
+            'linear-gradient(270deg, rgba(6, 13, 24, 0.86) 0%, rgba(6, 13, 24, 0.52) 55%, rgba(6, 13, 24, 0.18) 100%)',
           paddingLeft: 'max(14px, env(safe-area-inset-left))',
           paddingRight: 'max(14px, env(safe-area-inset-right))',
         }}
       >
-        <main className="w-full max-w-2xl bg-[#101827]/95 border-2 border-[#d6b472]/35 px-4 py-3 shadow-[0_20px_56px_rgba(0,0,0,0.8)] grid grid-cols-12 gap-4 items-center">
-          {/* Brand Column */}
-          <div className="col-span-4 flex flex-col items-center text-center border-l border-[#24344d] pl-3">
-            <CitadelCrestSvg className="w-14 h-14 mb-1.5 drop-shadow-[0_4px_12px_rgba(0,0,0,0.6)]" />
-            <h1 className="text-2xl font-black tracking-tight text-[#f6efe0]">فتح قلمرو</h1>
-            <p className="mt-1 text-[10px] text-[#b8c4d4] leading-relaxed">
-              ۶ کشور رقیب · نبرد استراتژیک مرزی
-            </p>
-          </div>
-
-          {/* Controls Column */}
-          <div className="col-span-8 flex flex-col gap-2">
-            {/* Game Mode Row */}
-            <div>
-              <div className="text-[10px] text-[#a3b1c6] mb-1">حالت نبرد</div>
-              <div
-                role="group"
-                aria-label="انتخاب حالت بازی"
-                className="grid grid-cols-2 gap-1 p-0.5 bg-[#0b1220] border-2 border-[#26344a]"
-              >
-                {MODE_LIST.map((key) => {
-                  const cfg = GAME_MODES[key];
-                  const active = mode === key;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      data-mode-option={key}
-                      onClick={() => onSelectMode(key)}
-                      aria-pressed={active}
-                      className={`py-1 px-2 text-[10px] font-bold transition-colors truncate cursor-pointer ${
-                        active
-                          ? 'bg-[#c99846] text-[#0c1320]'
-                          : 'text-[#cbd5e1] hover:text-white hover:bg-[#19253a]'
-                      }`}
-                    >
-                      {cfg.label} · {cfg.shortTag}
-                    </button>
-                  );
-                })}
-              </div>
+        <div className="relative w-full max-w-2xl hud-royal-frame rounded-sm p-1">
+          <OrnateCornerFlourish className="absolute -top-1.5 -left-1.5 w-6 h-6 z-20" />
+          <OrnateCornerFlourish flipX className="absolute -top-1.5 -right-1.5 w-6 h-6 z-20" />
+          <OrnateCornerFlourish flipY className="absolute -bottom-1.5 -left-1.5 w-6 h-6 z-20" />
+          <OrnateCornerFlourish flipX flipY className="absolute -bottom-1.5 -right-1.5 w-6 h-6 z-20" />
+          <main className="hud-wood-tray px-3.5 py-2.5 grid grid-cols-12 gap-3.5 items-center">
+            {/* Brand Column */}
+            <div className="col-span-4 flex flex-col items-center text-center border-l border-[#573b27]/70 pl-3">
+              <RoyalTitleCrown className="w-7 h-3 mb-0.5" />
+              <CitadelCrestSvg className="w-12 h-12 mb-1 drop-shadow-[0_4px_10px_rgba(0,0,0,0.65)]" />
+              <h1 className="text-2xl font-black hud-gold-wordmark leading-tight">فتح قلمرو</h1>
+              <p className="mt-1 text-[10px] text-[#d6c5ad] leading-relaxed">
+                ۶ کشور رقیب · نبرد استراتژیک مرزی
+              </p>
             </div>
 
-            {/* Map Preset Row */}
-            <div>
-              <div className="text-[10px] text-[#a3b1c6] mb-1">نقشه نبرد</div>
-              <div
-                role="group"
-                aria-label="انتخاب نوع نقشه"
-                className="grid grid-cols-4 gap-1 p-0.5 bg-[#0b1220] border-2 border-[#26344a]"
-              >
-                {PRESET_LIST.map((key) => {
-                  const cfg = MAP_PRESETS[key];
-                  const active = mapPreset === key;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => onSelectMapPreset(key)}
-                      aria-pressed={active}
-                      className={`py-1.5 px-1 text-[10px] font-bold transition-colors truncate cursor-pointer ${
-                        active
-                          ? 'bg-[#c99846] text-[#0c1320]'
-                          : 'text-[#cbd5e1] hover:text-white hover:bg-[#19253a]'
-                      }`}
-                    >
-                      {cfg.label}
-                    </button>
-                  );
-                })}
+            {/* Controls Column */}
+            <div className="col-span-8 flex flex-col gap-2">
+              {/* Game Mode Row */}
+              <div>
+                <div className="text-[10px] font-bold text-[#d6b472] mb-1">حالت نبرد</div>
+                <div
+                  role="group"
+                  aria-label="انتخاب حالت بازی"
+                  className="grid grid-cols-2 gap-1.5"
+                >
+                  {MODE_LIST.map((key) => {
+                    const cfg = GAME_MODES[key];
+                    const active = mode === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        data-mode-option={key}
+                        onClick={() => onSelectMode(key)}
+                        aria-pressed={active}
+                        className={`hud-wood-btn py-1 px-2 text-[10px] font-extrabold truncate cursor-pointer ${
+                          active ? 'hud-wood-btn-active text-[#fef08a]' : 'text-[#e5d9c3]'
+                        }`}
+                      >
+                        {cfg.label} · {cfg.shortTag}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Map Preset Row */}
+              <div>
+                <div className="text-[10px] font-bold text-[#d6b472] mb-1">نقشه نبرد</div>
+                <div
+                  role="group"
+                  aria-label="انتخاب نوع نقشه"
+                  className="grid grid-cols-4 gap-1.5"
+                >
+                  {PRESET_LIST.map((key) => {
+                    const cfg = MAP_PRESETS[key];
+                    const active = mapPreset === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => onSelectMapPreset(key)}
+                        aria-pressed={active}
+                        className={`hud-wood-btn py-1 px-1 text-[10px] font-extrabold truncate cursor-pointer flex flex-col items-center gap-0.5 ${
+                          active ? 'hud-wood-btn-active text-[#fef08a]' : 'text-[#e5d9c3]'
+                        }`}
+                      >
+                        <MapPresetThumbSvg preset={key} active={active} className="w-8 h-5" />
+                        <span className="truncate max-w-full">{cfg.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Difficulty Row */}
+              <div>
+                <div className="flex items-center justify-between text-[10px] mb-1">
+                  <span className="font-bold text-[#d6b472]">سطح هوش مصنوعی</span>
+                  <span className="text-[#c5b59d] truncate max-w-[60%]">
+                    {DIFFICULTIES[difficulty].description}
+                  </span>
+                </div>
+                <div
+                  role="group"
+                  aria-label="انتخاب سطح سختی"
+                  className="grid grid-cols-3 gap-1.5"
+                >
+                  {DIFF_LIST.map((key) => {
+                    const cfg = DIFFICULTIES[key];
+                    const active = difficulty === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => onSelectDifficulty(key)}
+                        aria-pressed={active}
+                        className={`hud-wood-btn py-1 px-2 text-xs font-extrabold whitespace-nowrap cursor-pointer ${
+                          active ? 'hud-wood-btn-active text-[#fef08a]' : 'text-[#e5d9c3]'
+                        }`}
+                      >
+                        {cfg.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  data-start="true"
+                  onClick={onStart}
+                  className="flex-1 min-h-[40px] py-2 px-4 hud-crimson-cta text-[#fffbeb] font-black text-sm cursor-pointer whitespace-nowrap"
+                >
+                  شروع نبرد
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onPreviewNewMap}
+                  className="min-h-[40px] py-2 px-3 hud-wood-btn text-[#f5eedc] font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <MapDiceIcon className="w-4 h-4 text-[#f3bd59]" />
+                  <span>نقشه دیگر</span>
+                </button>
               </div>
             </div>
-
-            {/* Difficulty Row */}
-            <div>
-              <div className="flex items-center justify-between text-[10px] text-[#a3b1c6] mb-1">
-                <span>سطح هوش مصنوعی</span>
-                <span className="text-[#94a3b8] truncate max-w-[60%]">
-                  {DIFFICULTIES[difficulty].description}
-                </span>
-              </div>
-              <div
-                role="group"
-                aria-label="انتخاب سطح سختی"
-                className="grid grid-cols-3 gap-1 p-0.5 bg-[#0b1220] border-2 border-[#26344a]"
-              >
-                {DIFF_LIST.map((key) => {
-                  const cfg = DIFFICULTIES[key];
-                  const active = difficulty === key;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => onSelectDifficulty(key)}
-                      aria-pressed={active}
-                      className={`py-1.5 px-2 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                        active
-                          ? 'bg-[#c99846] text-[#0c1320]'
-                          : 'text-[#cbd5e1] hover:text-white hover:bg-[#19253a]'
-                      }`}
-                    >
-                      {cfg.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                data-start="true"
-                onClick={onStart}
-                className="flex-1 min-h-[40px] py-2 px-4 bg-[#dc2626] hover:bg-[#b91c1c] border-2 border-[#f87171]/60 active:scale-[0.99] text-white font-extrabold text-sm transition-all shadow-[0_6px_18px_rgba(220,38,38,0.35)] cursor-pointer whitespace-nowrap"
-              >
-                شروع نبرد
-              </button>
-
-              <button
-                type="button"
-                onClick={onPreviewNewMap}
-                className="min-h-[40px] py-2 px-3 bg-[#1a263a] hover:bg-[#23324b] border-2 border-[#334663] text-[#e2e8f0] font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <MapDiceIcon className="w-4 h-4" />
-                <span>نقشه دیگر</span>
-              </button>
-            </div>
-          </div>
-        </main>
+          </main>
+        </div>
       </div>
     );
   }
 
   return (
     <div
-      className="fixed inset-0 z-30 flex flex-col items-center justify-between p-4 md:p-8 overflow-y-auto"
+      className="fixed inset-0 z-30 flex flex-col lg:flex-row items-center lg:items-stretch justify-between p-3 sm:p-5 lg:p-6 overflow-y-auto lg:overflow-hidden pointer-events-none"
       style={{
         background:
-          'radial-gradient(ellipse at 50% 45%, rgba(10, 19, 34, 0.34) 0%, rgba(8, 14, 24, 0.78) 80%)',
+          'linear-gradient(270deg, rgba(6, 13, 24, 0.84) 0%, rgba(6, 13, 24, 0.44) 36%, rgba(6, 13, 24, 0.08) 68%, rgba(6, 13, 24, 0.22) 100%)',
       }}
     >
-      <div className="h-2 shrink-0" aria-hidden="true" />
+      {/* RIGHT-DOCKED (RTL Start) Sculpted Stone & Walnut War-Room Command Panel */}
+      <div className="pointer-events-auto relative w-full max-w-[408px] lg:w-[392px] lg:max-w-[392px] my-auto shrink-0 hud-royal-frame rounded-sm p-1.5">
+        <OrnateCornerFlourish className="absolute -top-1.5 -left-1.5 w-7 h-7 z-20" />
+        <OrnateCornerFlourish flipX className="absolute -top-1.5 -right-1.5 w-7 h-7 z-20" />
+        <OrnateCornerFlourish flipY className="absolute -bottom-1.5 -left-1.5 w-7 h-7 z-20" />
+        <OrnateCornerFlourish flipX flipY className="absolute -bottom-1.5 -right-1.5 w-7 h-7 z-20" />
 
-      {/* Center Monumental Lockup */}
-      <main className="relative w-full max-w-lg flex flex-col items-center text-center bg-[#0f1726]/95 border-2 border-[#d6b472]/50 px-5 py-6 md:px-7 md:py-7 shadow-[0_24px_70px_rgba(0,0,0,0.82),inset_0_1px_0_rgba(246,239,224,0.14)]">
-        {/* Matching Brass Cartographic Corner Ornaments */}
-        <span aria-hidden="true" className="pointer-events-none absolute top-1.5 right-1.5 w-3 h-3 border-t-2 border-r-2 border-[#e2c27f]/70" />
-        <span aria-hidden="true" className="pointer-events-none absolute top-1.5 left-1.5 w-3 h-3 border-t-2 border-l-2 border-[#e2c27f]/70" />
-        <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 right-1.5 w-3 h-3 border-b-2 border-r-2 border-[#e2c27f]/70" />
-        <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 left-1.5 w-3 h-3 border-b-2 border-l-2 border-[#e2c27f]/70" />
-
-        <CitadelCrestSvg className="w-16 h-16 md:w-20 md:h-20 mb-2.5 drop-shadow-[0_6px_16px_rgba(0,0,0,0.65)]" />
-
-        <h1 className="text-3xl md:text-5xl font-black tracking-tight text-[#f6efe0] text-balance drop-shadow-[0_2px_0_rgba(8,12,20,0.9)]">
-          فتح قلمرو
-        </h1>
-
-        <p className="mt-2 text-xs md:text-sm text-[#b8c4d4] max-w-md leading-relaxed text-pretty">
-          ۶ کشور رقیب در نقشه پیکسلی؛ دژ و بندرگاه بسازید، خطوط تأمین برقرار کنید و لشکریان خود را از مرزها بگذرانید.
-        </p>
-
-        {/* Game Mode Selector */}
-        <div className="w-full mt-4">
-          <div className="text-xs font-medium text-[#a3b1c6] mb-1.5">
-            انتخاب حالت نبرد
+        <main className="hud-wood-tray px-4 py-4 sm:px-5 sm:py-5 flex flex-col items-center text-center max-h-[calc(100dvh-32px)] overflow-y-auto no-scrollbar">
+          {/* Royal Emblem & Connected Embossed Persian Wordmark */}
+          <div className="flex flex-col items-center">
+            <RoyalTitleCrown className="w-9 h-3.5 -mb-0.5 drop-shadow-[0_2px_5px_rgba(0,0,0,0.8)]" />
+            <div className="flex items-center justify-center gap-2.5 mt-0.5">
+              <PixelSparkle className="w-3 h-3 opacity-90 shrink-0" />
+              <h1 className="text-3xl sm:text-[38px] font-black hud-gold-wordmark leading-tight whitespace-nowrap">
+                فتح قلمرو
+              </h1>
+              <PixelSparkle className="w-3 h-3 opacity-90 shrink-0" />
+            </div>
+            <div className="mt-1.5 flex items-center gap-2 text-xs text-[#dfd0b8]">
+              <CitadelCrestSvg className="w-6 h-6 shrink-0" />
+              <span>۶ کشور رقیب · نبرد استراتژیک قلعه‌ها و مرزها</span>
+            </div>
           </div>
-          <div
-            role="group"
-            aria-label="انتخاب حالت بازی"
-            className="grid grid-cols-2 gap-1.5 p-1 bg-[#0b1220] border-2 border-[#26344a]"
-          >
-            {MODE_LIST.map((key) => {
-              const cfg = GAME_MODES[key];
-              const active = mode === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  data-mode-option={key}
-                  onClick={() => onSelectMode(key)}
-                  aria-pressed={active}
-                  className={`py-2 px-3 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 cursor-pointer flex flex-col items-center gap-0.5 ${
-                    active
-                      ? 'bg-[#c99846] text-[#0c1320]'
-                      : 'text-[#cbd5e1] hover:text-white hover:bg-[#19253a]'
-                  }`}
-                >
-                  <span className="truncate max-w-full">{cfg.label}</span>
-                  <span className={`text-[10px] font-medium ${active ? 'text-[#0c1320]/80' : 'text-[#94a3b8]'}`}>
-                    {cfg.shortTag}
-                  </span>
-                </button>
-              );
-            })}
+
+          <div className="w-full h-px bg-[#573b27]/75 my-3.5" aria-hidden="true" />
+
+          {/* Game Mode Selector */}
+          <div className="w-full text-right">
+            <div className="flex items-center justify-between text-xs mb-1.5">
+              <span className="font-extrabold text-[#f3bd59]">حالت نبرد</span>
+              <span className="text-[11px] text-[#c7b79e]">{GAME_MODES[mode].shortTag}</span>
+            </div>
+            <div
+              role="group"
+              aria-label="انتخاب حالت بازی"
+              className="grid grid-cols-2 gap-1.5"
+            >
+              {MODE_LIST.map((key) => {
+                const cfg = GAME_MODES[key];
+                const active = mode === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    data-mode-option={key}
+                    onClick={() => onSelectMode(key)}
+                    aria-pressed={active}
+                    className={`hud-wood-btn py-2 px-2.5 text-xs font-extrabold cursor-pointer flex flex-col items-center gap-0.5 ${
+                      active ? 'hud-wood-btn-active text-[#fef08a]' : 'text-[#ece1cc]'
+                    }`}
+                  >
+                    <span className="truncate max-w-full">{cfg.label}</span>
+                    <span
+                      className={`text-[10px] font-semibold ${
+                        active ? 'text-[#fde68a]/90' : 'text-[#bba98e]'
+                      }`}
+                    >
+                      {cfg.shortTag}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1.5 text-[11px] text-[#cbbba2] leading-relaxed text-pretty">
+              {GAME_MODES[mode].description}
+            </p>
           </div>
-          <p className="mt-1.5 text-[11px] text-[#94a3b8] text-pretty">
-            {GAME_MODES[mode].description}
-          </p>
+
+          {/* Map Preset Selector with Live Miniature Silhouettes */}
+          <div className="w-full mt-3.5 text-right">
+            <div className="flex items-center justify-between text-xs mb-1.5">
+              <span className="font-extrabold text-[#f3bd59]">نقشه نبرد</span>
+              <span className="text-[11px] text-[#c7b79e]">پیش‌نمایش زنده</span>
+            </div>
+            <div
+              role="group"
+              aria-label="انتخاب نوع نقشه"
+              className="grid grid-cols-2 gap-1.5"
+            >
+              {PRESET_LIST.map((key) => {
+                const cfg = MAP_PRESETS[key];
+                const active = mapPreset === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    data-preset-option={key}
+                    onClick={() => onSelectMapPreset(key)}
+                    aria-pressed={active}
+                    className={`hud-wood-btn p-2 text-right cursor-pointer flex items-center gap-2 ${
+                      active ? 'hud-wood-btn-active text-[#fef08a]' : 'text-[#ece1cc]'
+                    }`}
+                  >
+                    <MapPresetThumbSvg preset={key} active={active} className="w-10 h-6 shrink-0" />
+                    <div className="min-w-0 flex flex-col">
+                      <span className="text-xs font-extrabold truncate">{cfg.label}</span>
+                      <span
+                        className={`text-[10px] font-semibold truncate ${
+                          active ? 'text-[#fde68a]/90' : 'text-[#bba98e]'
+                        }`}
+                      >
+                        {cfg.shortTag}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1.5 text-[11px] text-[#cbbba2] leading-relaxed">
+              {MAP_PRESETS[mapPreset].description}
+            </p>
+          </div>
+
+          {/* Difficulty Selector */}
+          <div className="w-full mt-3.5 text-right">
+            <div className="flex items-center justify-between text-xs mb-1.5">
+              <span className="font-extrabold text-[#f3bd59]">سطح هوش مصنوعی</span>
+            </div>
+            <div
+              role="group"
+              aria-label="انتخاب سطح سختی"
+              className="grid grid-cols-3 gap-1.5"
+            >
+              {DIFF_LIST.map((key) => {
+                const cfg = DIFFICULTIES[key];
+                const active = difficulty === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => onSelectDifficulty(key)}
+                    aria-pressed={active}
+                    className={`hud-wood-btn py-2 px-2 text-xs font-extrabold whitespace-nowrap cursor-pointer ${
+                      active ? 'hud-wood-btn-active text-[#fef08a]' : 'text-[#ece1cc]'
+                    }`}
+                  >
+                    {cfg.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1.5 text-[11px] text-[#cbbba2]">
+              {DIFFICULTIES[difficulty].description}
+            </p>
+          </div>
+
+          {/* Primary & Secondary Actions */}
+          <div className="w-full mt-4 flex flex-col gap-2">
+            <button
+              type="button"
+              data-start="true"
+              onClick={onStart}
+              className="w-full min-h-[48px] py-3 px-6 hud-crimson-cta text-[#fffbeb] font-black text-base cursor-pointer whitespace-nowrap"
+            >
+              شروع نبرد
+            </button>
+
+            <button
+              type="button"
+              onClick={onPreviewNewMap}
+              className="w-full min-h-[40px] py-2 px-4 hud-wood-btn text-[#f5eedc] font-extrabold text-xs flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+            >
+              <MapDiceIcon className="w-4 h-4 text-[#f3bd59]" />
+              <span>نقشه تصادفی دیگر</span>
+            </button>
+          </div>
+        </main>
+      </div>
+
+      {/* LEFT SIDE (Open Live Map Showcase): Quiet Single-Line Control Hint pinned cleanly to bottom */}
+      <div className="flex-1 flex flex-col items-center lg:items-end justify-end mt-3 lg:mt-0 lg:px-4 lg:pb-1">
+        <div className="text-xs font-semibold text-[#e2d6c1] hud-pixel-outline text-center lg:text-left shrink-0">
+          کشیدن برای حمله · Shift+کلیک خط تأمین · دابل‌کلیک فراخوانی کمکی · کلید H راهنما
         </div>
-
-        {/* Map Preset Selector */}
-        <div className="w-full mt-4">
-          <div className="text-xs font-medium text-[#a3b1c6] mb-1.5">
-            انتخاب نقشه نبرد
-          </div>
-          <div
-            role="group"
-            aria-label="انتخاب نوع نقشه"
-            className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 bg-[#0b1220] border-2 border-[#26344a]"
-          >
-            {PRESET_LIST.map((key) => {
-              const cfg = MAP_PRESETS[key];
-              const active = mapPreset === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => onSelectMapPreset(key)}
-                  aria-pressed={active}
-                  className={`py-2 px-2 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 cursor-pointer flex flex-col items-center gap-0.5 ${
-                    active
-                      ? 'bg-[#c99846] text-[#0c1320]'
-                      : 'text-[#cbd5e1] hover:text-white hover:bg-[#19253a]'
-                  }`}
-                >
-                  <span className="truncate max-w-full">{cfg.label}</span>
-                  <span className={`text-[10px] font-medium ${active ? 'text-[#0c1320]/80' : 'text-[#94a3b8]'}`}>
-                    {cfg.shortTag}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          <p className="mt-1.5 text-[11px] text-[#94a3b8]">
-            {MAP_PRESETS[mapPreset].description}
-          </p>
-        </div>
-
-        {/* Difficulty Segmented Selector */}
-        <div className="w-full mt-4">
-          <div className="text-xs font-medium text-[#a3b1c6] mb-1.5">
-            سطح هوش مصنوعی رقبا
-          </div>
-          <div
-            role="group"
-            aria-label="انتخاب سطح سختی"
-            className="grid grid-cols-3 gap-2 p-1 bg-[#0b1220] border-2 border-[#26344a]"
-          >
-            {DIFF_LIST.map((key) => {
-              const cfg = DIFFICULTIES[key];
-              const active = difficulty === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => onSelectDifficulty(key)}
-                  aria-pressed={active}
-                  className={`py-2 px-3 text-sm font-bold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-amber-400 cursor-pointer ${
-                    active
-                      ? 'bg-[#c99846] text-[#0c1320]'
-                      : 'text-[#cbd5e1] hover:text-white hover:bg-[#19253a]'
-                  }`}
-                >
-                  {cfg.label}
-                </button>
-              );
-            })}
-          </div>
-          <p className="mt-1.5 text-[11px] text-[#94a3b8]">
-            {DIFFICULTIES[difficulty].description}
-          </p>
-        </div>
-
-        {/* Primary & Secondary Actions */}
-        <div className="w-full mt-5 flex flex-col sm:flex-row gap-3">
-          <button
-            type="button"
-            data-start="true"
-            onClick={onStart}
-            className="flex-1 min-h-[46px] py-3 px-6 bg-[#dc2626] hover:bg-[#b91c1c] border-2 border-[#f87171]/60 active:scale-[0.99] text-white font-extrabold text-base transition-all shadow-[0_6px_22px_rgba(220,38,38,0.35)] focus-visible:outline-2 focus-visible:outline-amber-300 cursor-pointer whitespace-nowrap"
-          >
-            شروع نبرد
-          </button>
-
-          <button
-            type="button"
-            onClick={onPreviewNewMap}
-            className="min-h-[46px] py-3 px-4 bg-[#1a263a] hover:bg-[#23324b] border-2 border-[#334663] text-[#e2e8f0] font-bold text-sm transition-colors flex items-center justify-center gap-2 focus-visible:outline-2 focus-visible:outline-amber-300 cursor-pointer whitespace-nowrap"
-          >
-            <MapDiceIcon className="w-4 h-4" />
-            <span>نقشه تصادفی دیگر</span>
-          </button>
-        </div>
-      </main>
-
-      {/* Flat Borderless Single-Line Control Hint */}
-      <div className="mt-3 text-xs text-[#9eb0c7] tracking-normal text-center shrink-0">
-        کشیدن برای حمله · Shift+کلیک خط تأمین · دابل‌کلیک فراخوانی کمکی · کلید H راهنما
       </div>
     </div>
   );

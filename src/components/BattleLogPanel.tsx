@@ -10,7 +10,7 @@ interface BattleLogPanelProps {
 }
 
 export const BattleLogPanel = memo(function BattleLogPanel({ entries, open, compact, onToggle }: BattleLogPanelProps) {
-  const posClass = compact ? 'bottom-2 left-2' : 'bottom-2.5 left-3 xl:left-16';
+  const posClass = compact ? 'bottom-2 left-2' : 'bottom-2.5 left-3 lg:left-9 xl:left-11';
 
   if (!open) {
     return (
@@ -24,7 +24,7 @@ export const BattleLogPanel = memo(function BattleLogPanel({ entries, open, comp
           }}
           aria-label="باز کردن گزارش نبرد (L)"
           title="گزارش نبرد (کلید L)"
-          className="hud-wood-btn h-8 px-2.5 text-[#f3bd59] text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer"
+          className="hud-wood-btn rounded-xs h-8 px-2.5 text-[#fde68a] text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer"
         >
           <LogScrollIcon className="w-3.5 h-3.5 shrink-0" />
           <span>گزارش نبرد</span>

@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { advanceMarchClock } from './renderer';
+import {
+  advanceMarchClock,
+  computeBiomePoliticalBase,
+  resolveFloatingTextY,
+} from './renderer';
 
 test('advanceMarchClock integrates troopSpeedScale monotonically without phase jumps on oscillation', () => {
   let marchTime = 0;
@@ -16,4 +20,35 @@ test('advanceMarchClock integrates troopSpeedScale monotonically without phase j
     );
     marchTime = next;
   }
+});
+
+test('computeBiomePoliticalBase preserves biome differentiation under same faction ownership', () => {
+  const forestRed = computeBiomePoliticalBase('forest', 0, 'continent');
+  const fertileRed = computeBiomePoliticalBase('fertile', 0, 'continent');
+  const mountainRed = computeBiomePoliticalBase('mountain', 0, 'continent');
+
+  // Fertile must be warmer/brighter than dense forest even when both belong to Red
+  assert.ok(fertileRed[0] > forestRed[0] + 15);
+  assert.ok(fertileRed[1] > forestRed[1] + 15);
+  // Mountain must retain cooler stone blue-grey value compared to fertile plains
+  assert.ok(mountainRed[2] > fertileRed[2] + 15);
+
+  // Middle East preset shifts plains warmer than standard continent
+  const plainContinent = computeBiomePoliticalBase('plain', -1, 'continent');
+  const plainMiddleEast = computeBiomePoliticalBase('plain', -1, 'middle_east');
+  assert.ok(plainMiddleEast[0] > plainContinent[0] + 25);
+});
+
+test('resolveFloatingTextY staggers nearby simultaneous texts vertically to avoid overlap', () => {
+  const active = [
+    { active: true, x: 300, y: 200 },
+    { active: true, x: 310, y: 184 },
+    { active: false, x: 300, y: 168 },
+  ];
+  const resolved = resolveFloatingTextY(305, 200, active);
+  assert.equal(resolved, 168);
+
+  // Distant floating texts should not push unrelated locations
+  const farResolved = resolveFloatingTextY(700, 200, active);
+  assert.equal(farResolved, 200);
 });

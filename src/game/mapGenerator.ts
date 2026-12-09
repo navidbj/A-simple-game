@@ -1106,18 +1106,25 @@ export function generateOrganicMap(
   // 8. Scatter Rich Pixel-Art Biome & Preset Landmarks Safely Away from Castles, Plaques & Rivers
   const props: MapGridData['props'] = [];
 
-  const isPropSpotSafe = (t: Territory, px: number, py: number, minPropSpacing = 21): boolean => {
+  const isPropSpotSafe = (
+    t: Territory,
+    px: number,
+    py: number,
+    minPropSpacing = 21,
+    marginCells = 2
+  ): boolean => {
     const gx = Math.floor(px / step);
     const gy = Math.floor(py / step);
-    if (gx < 3 || gy < 3 || gx >= cols - 3 || gy >= rows - 3) return false;
+    const edgePad = Math.max(3, marginCells + 1);
+    if (gx < edgePad || gy < edgePad || gx >= cols - edgePad || gy >= rows - edgePad) return false;
 
     const cCenter = cells[gy * cols + gx];
     if (
       cCenter !== t.id ||
-      cells[gy * cols + (gx + 2)] !== t.id ||
-      cells[gy * cols + (gx - 2)] !== t.id ||
-      cells[(gy + 2) * cols + gx] !== t.id ||
-      cells[(gy - 2) * cols + gx] !== t.id
+      cells[gy * cols + (gx + marginCells)] !== t.id ||
+      cells[gy * cols + (gx - marginCells)] !== t.id ||
+      cells[(gy + marginCells) * cols + gx] !== t.id ||
+      cells[(gy - marginCells) * cols + gx] !== t.id
     ) {
       return false;
     }
@@ -1185,23 +1192,32 @@ export function generateOrganicMap(
       }
     }
 
-    // 8b. Organic Biome Flora, Mountain Ridges & Fields
+    // 8b. Organic Biome Flora, Mountain Ridges & Grounded Isometric Farmlands
     const targetProps =
       t.biome === 'forest'
-        ? 9
+        ? 15
         : t.biome === 'mountain'
-          ? 6
+          ? 7
           : t.biome === 'fertile'
-            ? 7
-            : 4;
+            ? 5
+            : 5;
+    const minSpacing =
+      t.biome === 'forest'
+        ? 17
+        : t.biome === 'fertile'
+          ? 34
+          : t.biome === 'mountain'
+            ? 28
+            : 26;
 
+    const marginCells = t.biome === 'mountain' || t.biome === 'fertile' ? 4 : 2;
     let placed = 0;
-    for (let attempt = 0; attempt < 110 && placed < targetProps; attempt++) {
+    for (let attempt = 0; attempt < 180 && placed < targetProps; attempt++) {
       const angle = rng() * Math.PI * 2;
-      const dist = 48 + rng() * 92;
+      const dist = 48 + rng() * 98;
       const px = Math.round(t.x + Math.cos(angle) * dist);
       const py = Math.round(t.y + Math.sin(angle) * dist);
-      if (!isPropSpotSafe(t, px, py, 20)) continue;
+      if (!isPropSpotSafe(t, px, py, minSpacing, marginCells)) continue;
 
       let kind: MapGridData['props'][number]['kind'];
       if (t.biome === 'mountain') {
