@@ -121,18 +121,151 @@ export function computeBiomePoliticalBase(
     ];
   }
 
-  // Owned province: 58% natural biome terrain + 42% faction identity wash
+  // Owned province: 62% natural biome terrain + 38% faction identity wash for cohesive landscape continuity
   const fLand = FACTION_LAND_RGB[owner] ?? NEUTRAL_LAND_RGB;
   const fColor = FACTION_COLOR_RGB[owner] ?? NEUTRAL_LAND_RGB;
   const factionR = fLand[0] * 0.55 + fColor[0] * 0.45;
   const factionG = fLand[1] * 0.55 + fColor[1] * 0.45;
   const factionB = fLand[2] * 0.55 + fColor[2] * 0.45;
-  const wash = 0.42;
+  const wash = 0.38;
   return [
     Math.round(nr * (1 - wash) + factionR * wash),
     Math.round(ng * (1 - wash) + factionG * wash),
     Math.round(nb * (1 - wash) + factionB * wash),
   ];
+}
+
+export type FrontierRelation = 'none' | 'internal' | 'owned_to_neutral' | 'neutral_to_owned' | 'rival';
+
+/**
+ * Pure seamless painterly frontier blender: replaces harsh black pixel outlines with
+ * soft, Bayer-feathered faction ribbons and warm-umber rival seams while keeping
+ * neutral wilderness completely continuous and unbroken.
+ */
+export function resolveSeamlessBorderColor(
+  terrainRgb: readonly [number, number, number],
+  owner: number,
+  relation: FrontierRelation,
+  dist: 1 | 2 | 3,
+  dither: number,
+  dashPhase: number,
+  adjacentOwner = -1
+): [number, number, number] {
+  let [r, g, b] = terrainRgb;
+
+  if (relation === 'none') {
+    return [r, g, b];
+  }
+
+  // Internal border between two provinces with the SAME owner (including neutral-to-neutral)
+  if (relation === 'internal') {
+    // Completely seamless unified continent — only an ultra-faint parchment dot every 7px on neutral land
+    if (dist !== 1 || dashPhase !== 0) return [r, g, b];
+    if (owner === -1) {
+      return [
+        Math.min(255, Math.round(r * 0.97 + 7)),
+        Math.min(255, Math.round(g * 0.97 + 6)),
+        Math.min(255, Math.round(b * 0.97 + 5)),
+      ];
+    }
+    const glow = FACTION_GLOW_RGB[owner] ?? NEUTRAL_GLOW_RGB;
+    const blend = 0.09;
+    return [
+      Math.min(255, Math.round(r * (1 - blend) + glow[0] * blend)),
+      Math.min(255, Math.round(g * (1 - blend) + glow[1] * blend)),
+      Math.min(255, Math.round(b * (1 - blend) + glow[2] * blend)),
+    ];
+  }
+
+  // Neutral side facing an owned kingdom: zero dark line — just a soft Bayer-dithered watercolor bleed from the kingdom
+  if (relation === 'neutral_to_owned') {
+    if (dist === 1 && dither >= 2 && adjacentOwner >= 0) {
+      const adjColor = FACTION_COLOR_RGB[adjacentOwner] ?? NEUTRAL_LAND_RGB;
+      const adjLand = FACTION_LAND_RGB[adjacentOwner] ?? NEUTRAL_LAND_RGB;
+      const bleedR = adjColor[0] * 0.45 + adjLand[0] * 0.55;
+      const bleedG = adjColor[1] * 0.45 + adjLand[1] * 0.55;
+      const bleedB = adjColor[2] * 0.45 + adjLand[2] * 0.55;
+      const blend = 0.16;
+      return [
+        Math.min(255, Math.round(r * (1 - blend) + bleedR * blend)),
+        Math.min(255, Math.round(g * (1 - blend) + bleedG * blend)),
+        Math.min(255, Math.round(b * (1 - blend) + bleedB * blend)),
+      ];
+    }
+    return [r, g, b];
+  }
+
+  const fColor = FACTION_COLOR_RGB[owner] ?? NEUTRAL_LAND_RGB;
+  const fLand = FACTION_LAND_RGB[owner] ?? NEUTRAL_LAND_RGB;
+  const glow = FACTION_GLOW_RGB[owner] ?? NEUTRAL_GLOW_RGB;
+
+  // Owned kingdom facing neutral wilderness: soft feathered watercolor wash (no hard edge or dark stroke)
+  if (relation === 'owned_to_neutral') {
+    if (dist === 1) {
+      const tintR = fColor[0] * 0.58 + glow[0] * 0.42;
+      const tintG = fColor[1] * 0.58 + glow[1] * 0.42;
+      const tintB = fColor[2] * 0.58 + glow[2] * 0.42;
+      const blend = dither >= 2 ? 0.28 : 0.18;
+      return [
+        Math.min(255, Math.round(r * (1 - blend) + tintR * blend)),
+        Math.min(255, Math.round(g * (1 - blend) + tintG * blend)),
+        Math.min(255, Math.round(b * (1 - blend) + tintB * blend)),
+      ];
+    }
+    if (dist === 2) {
+      const rimR = fColor[0] * 0.5 + glow[0] * 0.5;
+      const rimG = fColor[1] * 0.5 + glow[1] * 0.5;
+      const rimB = fColor[2] * 0.5 + glow[2] * 0.5;
+      const blend = dither >= 2 ? 0.18 : 0.11;
+      return [
+        Math.min(255, Math.round(r * (1 - blend) + rimR * blend)),
+        Math.min(255, Math.round(g * (1 - blend) + rimG * blend)),
+        Math.min(255, Math.round(b * (1 - blend) + rimB * blend)),
+      ];
+    }
+    if (dither >= 2) {
+      const blend = 0.08;
+      return [
+        Math.min(255, Math.round(r * (1 - blend) + fColor[0] * blend)),
+        Math.min(255, Math.round(g * (1 - blend) + fColor[1] * blend)),
+        Math.min(255, Math.round(b * (1 - blend) + fColor[2] * blend)),
+      ];
+    }
+    return [r, g, b];
+  }
+
+  // Active War Front: two different owned kingdoms meeting — soft warm-pigment kissing border (never harsh black)
+  if (dist === 1) {
+    const seamR = fColor[0] * 0.62 + fLand[0] * 0.18 + 96 * 0.2;
+    const seamG = fColor[1] * 0.62 + fLand[1] * 0.18 + 78 * 0.2;
+    const seamB = fColor[2] * 0.62 + fLand[2] * 0.18 + 58 * 0.2;
+    const blend = dither >= 2 ? 0.44 : 0.34;
+    return [
+      Math.min(255, Math.round(r * (1 - blend) + seamR * blend)),
+      Math.min(255, Math.round(g * (1 - blend) + seamG * blend)),
+      Math.min(255, Math.round(b * (1 - blend) + seamB * blend)),
+    ];
+  }
+  if (dist === 2) {
+    const rimR = fColor[0] * 0.5 + glow[0] * 0.5;
+    const rimG = fColor[1] * 0.5 + glow[1] * 0.5;
+    const rimB = fColor[2] * 0.5 + glow[2] * 0.5;
+    const blend = dither >= 2 ? 0.24 : 0.16;
+    return [
+      Math.min(255, Math.round(r * (1 - blend) + rimR * blend)),
+      Math.min(255, Math.round(g * (1 - blend) + rimG * blend)),
+      Math.min(255, Math.round(b * (1 - blend) + rimB * blend)),
+    ];
+  }
+  if (dither >= 2) {
+    const blend = 0.09;
+    return [
+      Math.min(255, Math.round(r * (1 - blend) + fColor[0] * blend)),
+      Math.min(255, Math.round(g * (1 - blend) + fColor[1] * blend)),
+      Math.min(255, Math.round(b * (1 - blend) + fColor[2] * blend)),
+    ];
+  }
+  return [r, g, b];
 }
 
 /**
@@ -561,17 +694,38 @@ export class GameRenderer {
           const spr = this.atlas.seaRock;
           const dw = Math.round(spr.width * 2 * feat.scale);
           const dh = Math.round(spr.height * 2 * feat.scale);
-          this.overlayCtx.fillStyle = 'rgba(7, 14, 28, 0.45)';
-          this.overlayCtx.fillRect(
-            Math.round(feat.x - dw * 0.42),
-            Math.round(feat.y + dh * 0.12),
-            Math.round(dw * 0.84),
-            5
+          this.overlayCtx.save();
+          // Directional SE cast water shadow + soft translucent surf ring
+          this.overlayCtx.fillStyle = 'rgba(8, 18, 34, 0.42)';
+          this.overlayCtx.beginPath();
+          this.overlayCtx.ellipse(
+            Math.round(feat.x + 4),
+            Math.round(feat.y + dh * 0.22),
+            Math.round(dw * 0.48),
+            Math.max(4, Math.round(dh * 0.17)),
+            0.1,
+            0,
+            Math.PI * 2
           );
+          this.overlayCtx.fill();
+          this.overlayCtx.strokeStyle = 'rgba(186, 230, 253, 0.34)';
+          this.overlayCtx.lineWidth = 1.25;
+          this.overlayCtx.beginPath();
+          this.overlayCtx.ellipse(
+            Math.round(feat.x),
+            Math.round(feat.y + dh * 0.20),
+            Math.round(dw * 0.46),
+            Math.max(3.5, Math.round(dh * 0.15)),
+            0,
+            0,
+            Math.PI * 2
+          );
+          this.overlayCtx.stroke();
+          this.overlayCtx.restore();
           this.overlayCtx.drawImage(
             spr,
             Math.round(feat.x - dw * 0.5),
-            Math.round(feat.y - dh * 0.65),
+            Math.round(feat.y - dh * 0.68),
             dw,
             dh
           );
@@ -620,10 +774,35 @@ export class GameRenderer {
       }
       this.overlayCtx.restore();
 
-      // 4. Biome & Preset World Landmarks (Depth-Sorted with Grounded Variants)
-      const drawSoftShadow = (sx: number, sy: number, rx: number, ry: number, alpha = 0.24) => {
+      // 4. 2.5D Sculpted Biome & World Landmarks (Depth-Sorted with Synchronized NW->SE Cast Shadows)
+      const drawDirectionalShadow = (
+        sx: number,
+        sy: number,
+        rx: number,
+        ry: number,
+        alpha = 0.26,
+        rot = 0.12
+      ) => {
         this.overlayCtx.save();
-        this.overlayCtx.fillStyle = `rgba(22, 32, 24, ${alpha})`;
+        this.overlayCtx.fillStyle = `rgba(18, 24, 22, ${alpha})`;
+        this.overlayCtx.beginPath();
+        this.overlayCtx.ellipse(Math.round(sx), Math.round(sy), rx, ry, rot, 0, Math.PI * 2);
+        this.overlayCtx.fill();
+        this.overlayCtx.restore();
+      };
+
+      const drawLandmarkTerrace = (sx: number, sy: number, rx: number, ry: number) => {
+        this.overlayCtx.save();
+        // Directional SE cast shadow
+        this.overlayCtx.fillStyle = 'rgba(16, 20, 22, 0.36)';
+        this.overlayCtx.beginPath();
+        this.overlayCtx.ellipse(Math.round(sx + 4), Math.round(sy + 1.5), rx + 2, ry + 0.8, 0.12, 0, Math.PI * 2);
+        this.overlayCtx.fill();
+        // Warm 2.5D stone/earth terrace plinth
+        const grad = this.overlayCtx.createLinearGradient(sx - rx, sy - ry, sx + rx, sy + ry);
+        grad.addColorStop(0, 'rgba(224, 210, 178, 0.56)');
+        grad.addColorStop(1, 'rgba(110, 96, 74, 0.62)');
+        this.overlayCtx.fillStyle = grad;
         this.overlayCtx.beginPath();
         this.overlayCtx.ellipse(Math.round(sx), Math.round(sy), rx, ry, 0, 0, Math.PI * 2);
         this.overlayCtx.fill();
@@ -635,11 +814,11 @@ export class GameRenderer {
           const spr = this.atlas.windmillBase;
           const dw = spr.width * 2;
           const dh = spr.height * 2;
-          drawSoftShadow(prop.x, prop.y + dh * 0.22, Math.round(dw * 0.42), 3.5, 0.26);
+          drawLandmarkTerrace(prop.x, prop.y + dh * 0.21, Math.round(dw * 0.46), 4.8);
           this.overlayCtx.drawImage(spr, Math.round(prop.x - dw * 0.5), Math.round(prop.y - dh * 0.72), dw, dh);
           this.animatedWindmills.push({
             x: Math.round(prop.x),
-            y: Math.round(prop.y - dh * 0.36),
+            y: Math.round(prop.y - dh * 0.39),
             phase: (prop.x * 0.05 + prop.y * 0.03) % (Math.PI * 2),
           });
           continue;
@@ -649,8 +828,8 @@ export class GameRenderer {
           const spr = this.atlas.village;
           const dw = spr.width * 2;
           const dh = spr.height * 2;
-          drawSoftShadow(prop.x, prop.y + dh * 0.22, Math.round(dw * 0.48), 4, 0.24);
-          this.overlayCtx.drawImage(spr, Math.round(prop.x - dw * 0.5), Math.round(prop.y - dh * 0.65), dw, dh);
+          drawLandmarkTerrace(prop.x, prop.y + dh * 0.23, Math.round(dw * 0.50), 5.2);
+          this.overlayCtx.drawImage(spr, Math.round(prop.x - dw * 0.5), Math.round(prop.y - dh * 0.68), dw, dh);
           this.animatedVillages.push({
             x: prop.x,
             y: prop.y,
@@ -660,59 +839,83 @@ export class GameRenderer {
         }
 
         const vIdx = Math.abs(prop.variant) % 3;
-        const flipBit = (Math.round(prop.x * 0.37 + prop.y * 0.23) & 1) === 1;
         let sprite: HTMLCanvasElement;
         let scale: number;
         let anchorY = 0.72;
 
         if (prop.kind === 'mountain') {
-          sprite = flipBit
-            ? this.atlas.mountainVariantsFlipped[vIdx]
-            : this.atlas.mountainVariants[vIdx];
-          scale = vIdx === 0 ? 1.95 : vIdx === 1 ? 1.85 : 1.8;
-          anchorY = 0.68;
+          // Keep consistent NW-to-SE sunlight on all mountain variants (never mirror light direction)
+          sprite = this.atlas.mountainVariants[vIdx];
+          scale = vIdx === 0 ? 1.98 : vIdx === 1 ? 1.9 : 1.86;
+          anchorY = 0.70;
         } else if (prop.kind === 'wheat') {
           sprite = this.atlas.wheatVariants[vIdx];
-          scale = 2.05;
-          anchorY = 0.52;
+          scale = 2.02;
+          anchorY = 0.54;
         } else if (prop.kind === 'pine') {
           sprite = vIdx === 0 ? this.atlas.pineCluster : this.atlas.pine;
-          scale = vIdx === 0 ? 1.65 : 1.72;
+          scale = vIdx === 0 ? 1.65 : 1.74;
           anchorY = 0.76;
         } else if (prop.kind === 'cypress') {
           sprite = this.atlas.cypress;
-          scale = 1.75;
+          scale = 1.76;
           anchorY = 0.76;
         } else if (prop.kind === 'palm') {
           sprite = this.atlas.palm;
-          scale = 1.85;
+          scale = 1.86;
           anchorY = 0.76;
         } else if (prop.kind === 'ruin') {
           sprite = this.atlas.ruin;
           scale = 1.95;
-          anchorY = 0.68;
+          anchorY = 0.70;
         } else if (prop.kind === 'oasis') {
           sprite = this.atlas.oasis;
           scale = 2.0;
-          anchorY = 0.54;
+          anchorY = 0.56;
         } else {
           sprite = this.atlas.oak;
-          scale = 1.68;
+          scale = 1.70;
           anchorY = 0.75;
         }
 
         const dw = Math.round(sprite.width * scale);
         const dh = Math.round(sprite.height * scale);
-        if (prop.kind === 'ruin') {
-          drawSoftShadow(prop.x, prop.y + dh * 0.2, Math.round(dw * 0.42), 3.5, 0.22);
+        const drawX = Math.round(prop.x - dw * 0.5);
+        const drawY = Math.round(prop.y - dh * anchorY);
+
+        if (prop.kind === 'mountain') {
+          drawDirectionalShadow(
+            prop.x + 6,
+            drawY + dh - 4,
+            Math.round(dw * 0.44),
+            Math.max(5.5, Math.round(dh * 0.18)),
+            0.28,
+            0.14
+          );
+        } else if (prop.kind === 'ruin') {
+          drawLandmarkTerrace(prop.x, drawY + dh - 3, Math.round(dw * 0.44), 4.6);
+        } else if (prop.kind === 'wheat') {
+          drawDirectionalShadow(
+            prop.x + 2.5,
+            drawY + dh - 5,
+            Math.round(dw * 0.40),
+            Math.max(4, Math.round(dh * 0.20)),
+            0.14,
+            0.06
+          );
+        } else if (prop.kind !== 'oasis') {
+          // 2.5D tree SE cast shadow grounding foliage on the sunlit Voronoi hills
+          drawDirectionalShadow(
+            prop.x + 3.5,
+            drawY + dh - 2.5,
+            Math.round(dw * 0.36),
+            Math.max(3.0, Math.round(dh * 0.13)),
+            0.24,
+            0.14
+          );
         }
-        this.overlayCtx.drawImage(
-          sprite,
-          Math.round(prop.x - dw * 0.5),
-          Math.round(prop.y - dh * anchorY),
-          dw,
-          dh
-        );
+
+        this.overlayCtx.drawImage(sprite, drawX, drawY, dw, dh);
       }
 
       // Compass rose & nautical chart grid are drawn in viewport space inside render() so they align flush on any screen ratio
@@ -853,9 +1056,8 @@ export class GameRenderer {
           const terr = territories[cellId];
           const owner = getDisplayedOwner(cellId);
           const fColor = owner === -1 ? NEUTRAL_LAND_RGB : FACTION_COLOR_RGB[owner];
-          const glow = owner === -1 ? NEUTRAL_GLOW_RGB : FACTION_GLOW_RGB[owner];
 
-          const [br, bg, bb] = computeBiomePoliticalBase(terr.biome, owner, preset);
+          let [br, bg, bb] = computeBiomePoliticalBase(terr.biome, owner, preset);
 
           const right = gx + 1 < cols ? cells[idx + 1] : -1;
           const down = gy + 1 < rows ? cells[idx + cols] : -1;
@@ -873,24 +1075,107 @@ export class GameRenderer {
               (gy + 2 < rows && cells[idx + cols * 2] === -1) ||
               (gy > 1 && cells[idx - cols * 2] === -1));
 
-          const isEnemyBorder =
-            (right >= 0 && right !== cellId && getDisplayedOwner(right) !== owner) ||
-            (down >= 0 && down !== cellId && getDisplayedOwner(down) !== owner);
-          const isEnemyInnerRim =
-            !isEnemyBorder &&
-            ((left >= 0 && left !== cellId && getDisplayedOwner(left) !== owner) ||
-              (up >= 0 && up !== cellId && getDisplayedOwner(up) !== owner) ||
-              (gx + 2 < cols && cells[idx + 2] >= 0 && cells[idx + 2] !== cellId && getDisplayedOwner(cells[idx + 2]) !== owner) ||
-              (gy + 2 < rows && cells[idx + cols * 2] >= 0 && cells[idx + cols * 2] !== cellId && getDisplayedOwner(cells[idx + cols * 2]) !== owner));
-          const isEnemyOuterBand =
-            !isEnemyBorder &&
-            !isEnemyInnerRim &&
-            ((gx > 1 && cells[idx - 2] >= 0 && cells[idx - 2] !== cellId && getDisplayedOwner(cells[idx - 2]) !== owner) ||
-              (gy > 1 && cells[idx - cols * 2] >= 0 && cells[idx - cols * 2] !== cellId && getDisplayedOwner(cells[idx - cols * 2]) !== owner) ||
-              (gx + 3 < cols && cells[idx + 3] >= 0 && cells[idx + 3] !== cellId && getDisplayedOwner(cells[idx + 3]) !== owner) ||
-              (gy + 3 < rows && cells[idx + cols * 3] >= 0 && cells[idx + cols * 3] !== cellId && getDisplayedOwner(cells[idx + cols * 3]) !== owner));
-          const isInternalBorder =
-            !isEnemyBorder &&
+          // Classify frontier distance (1..3) and wide biome transition (1..4) without harsh cutouts
+          let diffOwnerDist = 0;
+          let otherOwnerSample = owner;
+          let sameOwnerNeighborCell = -1;
+          let sameOwnerNeighborDist = 0;
+
+          const inspectNeighbor = (nCell: number, distStep: 1 | 2 | 3 | 4) => {
+            if (nCell < 0 || nCell === cellId) return;
+            const nOwner = getDisplayedOwner(nCell);
+            if (nOwner !== owner) {
+              if (distStep <= 3) {
+                if (diffOwnerDist === 0 || distStep < diffOwnerDist) {
+                  diffOwnerDist = distStep as 1 | 2 | 3;
+                  otherOwnerSample = nOwner;
+                } else if (distStep === diffOwnerDist && owner >= 0 && nOwner >= 0) {
+                  otherOwnerSample = nOwner;
+                }
+              }
+            } else if (sameOwnerNeighborCell === -1) {
+              sameOwnerNeighborCell = nCell;
+              sameOwnerNeighborDist = distStep;
+            }
+          };
+
+          // 1-step cardinal neighbors
+          inspectNeighbor(right, 1);
+          inspectNeighbor(down, 1);
+          inspectNeighbor(left, 1);
+          inspectNeighbor(up, 1);
+
+          // 2-step cardinal neighbors
+          if (gx + 2 < cols) inspectNeighbor(cells[idx + 2], 2);
+          if (gx > 1) inspectNeighbor(cells[idx - 2], 2);
+          if (gy + 2 < rows) inspectNeighbor(cells[idx + cols * 2], 2);
+          if (gy > 1) inspectNeighbor(cells[idx - cols * 2], 2);
+
+          // 3-step & 4-step wide watercolor biome blending + outer faction fade
+          if (gx + 3 < cols) inspectNeighbor(cells[idx + 3], 3);
+          if (gx > 2) inspectNeighbor(cells[idx - 3], 3);
+          if (gy + 3 < rows) inspectNeighbor(cells[idx + cols * 3], 3);
+          if (gy > 2) inspectNeighbor(cells[idx - cols * 3], 3);
+          if (sameOwnerNeighborCell === -1) {
+            if (gx + 4 < cols) inspectNeighbor(cells[idx + 4], 4);
+            if (gx > 3) inspectNeighbor(cells[idx - 4], 4);
+            if (gy + 4 < rows) inspectNeighbor(cells[idx + cols * 4], 4);
+            if (gy > 3) inspectNeighbor(cells[idx - cols * 4], 4);
+          }
+
+          // Wide organic 4-step Bayer-feathered biome blend across shared-owner / neutral provinces
+          if (sameOwnerNeighborCell >= 0) {
+            const nTerr = territories[sameOwnerNeighborCell];
+            if (nTerr && nTerr.biome !== terr.biome) {
+              const [nr, ng, nb] = computeBiomePoliticalBase(nTerr.biome, owner, preset);
+              const feather =
+                sameOwnerNeighborDist === 1
+                  ? dither >= 2
+                    ? 0.44
+                    : 0.36
+                  : sameOwnerNeighborDist === 2
+                    ? dither >= 2
+                      ? 0.28
+                      : 0.20
+                    : sameOwnerNeighborDist === 3
+                      ? dither >= 2
+                        ? 0.16
+                        : 0.10
+                      : dither >= 2
+                        ? 0.08
+                        : 0.03;
+              br = Math.round(br * (1 - feather) + nr * feather);
+              bg = Math.round(bg * (1 - feather) + ng * feather);
+              bb = Math.round(bb * (1 - feather) + nb * feather);
+            }
+          }
+
+          // Also gently feather natural ground across owned<->neutral edges so the island feels unified
+          if (diffOwnerDist >= 1 && diffOwnerDist <= 2 && (owner === -1 || otherOwnerSample === -1)) {
+            const adjCell =
+              right >= 0 && right !== cellId
+                ? right
+                : down >= 0 && down !== cellId
+                  ? down
+                  : left >= 0 && left !== cellId
+                    ? left
+                    : up >= 0 && up !== cellId
+                      ? up
+                      : -1;
+            if (adjCell >= 0) {
+              const adjTerr = territories[adjCell];
+              if (adjTerr && adjTerr.biome !== terr.biome) {
+                const [nr, ng, nb] = computeBiomePoliticalBase(adjTerr.biome, owner, preset);
+                const w = diffOwnerDist === 1 ? 0.24 : 0.10;
+                br = Math.round(br * (1 - w) + nr * w);
+                bg = Math.round(bg * (1 - w) + ng * w);
+                bb = Math.round(bb * (1 - w) + nb * w);
+              }
+            }
+          }
+
+          const isInternalSeam =
+            diffOwnerDist === 0 &&
             ((right >= 0 && right !== cellId) || (down >= 0 && down !== cellId));
 
           const riverVal = riverMask[idx];
@@ -929,18 +1214,6 @@ export class GameRenderer {
             r = isMiddleEast ? 240 : 234;
             g = isMiddleEast ? 222 : 218;
             b = isMiddleEast ? 172 : 172;
-          } else if (isEnemyBorder) {
-            // Crisp dark-ink painted frontier line
-            r = 22;
-            g = 18;
-            b = 18;
-          } else if (isInternalBorder) {
-            // Subtle warm dotted line between friendly provinces
-            const dot = ((gx + gy) & 3) === 0;
-            const factor = owner >= 0 ? (dot ? 0.88 : 0.98) : (dot ? 0.74 : 0.94);
-            r = br * factor;
-            g = bg * factor;
-            b = bb * factor;
           } else {
             // NW Directional Sun Hillshade + Ordered Bayer Elevation Contouring
             const eRight = gx + 1 < cols ? elevation[idx + 1] : elev;
@@ -968,7 +1241,7 @@ export class GameRenderer {
 
             if (isBeach) {
               // Subtle coastal faction trim along owned shorelines
-              const coastTint = owner === -1 ? 0 : 0.22;
+              const coastTint = owner === -1 ? 0 : 0.18;
               r = Math.min(255, (br * 0.58 + 94) * (1 - coastTint) + fColor[0] * coastTint);
               g = Math.min(255, (bg * 0.58 + 84) * (1 - coastTint) + fColor[1] * coastTint);
               b = Math.min(255, (bb * 0.58 + 56) * (1 - coastTint) + fColor[2] * coastTint);
@@ -983,20 +1256,36 @@ export class GameRenderer {
               b = Math.min(255, Math.max(0, bb * band + speck * 0.7));
             }
 
-            // Bold two-tier political frontier ribbon (Civilization/Northgard style border clarity)
-            if (isEnemyInnerRim) {
-              const blend = owner === -1 ? 0.22 : 0.78;
-              const rimR = owner === -1 ? glow[0] : fColor[0] * 0.55 + glow[0] * 0.45;
-              const rimG = owner === -1 ? glow[1] : fColor[1] * 0.55 + glow[1] * 0.45;
-              const rimB = owner === -1 ? glow[2] : fColor[2] * 0.55 + glow[2] * 0.45;
-              r = Math.min(255, r * (1 - blend) + rimR * blend);
-              g = Math.min(255, g * (1 - blend) + rimG * blend);
-              b = Math.min(255, b * (1 - blend) + rimB * blend);
-            } else if (isEnemyOuterBand && owner >= 0) {
-              const blend = 0.44;
-              r = Math.min(255, r * (1 - blend) + fColor[0] * blend);
-              g = Math.min(255, g * (1 - blend) + fColor[1] * blend);
-              b = Math.min(255, b * (1 - blend) + fColor[2] * blend);
+            // Apply seamless painterly border blending (no harsh black outlines!)
+            let relation: FrontierRelation = 'none';
+            let borderDist: 1 | 2 | 3 = 1;
+            if (diffOwnerDist > 0) {
+              borderDist = diffOwnerDist as 1 | 2 | 3;
+              if (owner === -1) {
+                relation = 'neutral_to_owned';
+              } else if (otherOwnerSample === -1) {
+                relation = 'owned_to_neutral';
+              } else {
+                relation = 'rival';
+              }
+            } else if (isInternalSeam) {
+              relation = 'internal';
+              borderDist = 1;
+            }
+
+            if (relation !== 'none') {
+              const [fr, fg, fb] = resolveSeamlessBorderColor(
+                [r, g, b],
+                owner,
+                relation,
+                borderDist,
+                dither,
+                (gx + gy) % 7,
+                otherOwnerSample
+              );
+              r = fr;
+              g = fg;
+              b = fb;
             }
           }
         }
@@ -1791,16 +2080,22 @@ export class GameRenderer {
         }
 
         const spr = facingLeft ? this.atlas.merchantDhowLeft : this.atlas.merchantDhow;
-        const dw = Math.round(spr.width * 1.6);
-        const dh = Math.round(spr.height * 1.6);
+        const dw = Math.round(spr.width * 1.65);
+        const dh = Math.round(spr.height * 1.65);
 
-        // Trailing sea wake foam
+        // 2.5D SE ocean shadow + trailing sea wake foam
+        ctx.save();
+        ctx.fillStyle = 'rgba(8, 18, 34, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(sx + 3, sy + 6, dw * 0.38, 3.2, 0.08, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
         const wakeDir = facingLeft ? 1 : -1;
         ctx.fillStyle = 'rgba(186, 230, 253, 0.42)';
         ctx.fillRect(sx + wakeDir * 9, sy + 5, 6, 2);
         ctx.fillRect(sx + wakeDir * 14, sy + 7, 4, 1);
 
-        ctx.drawImage(spr, sx - Math.round(dw * 0.5), sy - Math.round(dh * 0.55), dw, dh);
+        ctx.drawImage(spr, sx - Math.round(dw * 0.5), sy - Math.round(dh * 0.58), dw, dh);
       } else if (feat.kind === 'sea_creature') {
         // Periodic deep-ocean whale breach / concentric ripple rings
         const period = (timeSec * 0.38 + feat.phase) % 4.5;
@@ -1826,7 +2121,7 @@ export class GameRenderer {
       }
     }
 
-    // 2e. Spinning Windmill Sails on Fertile Provinces
+    // 2e. Spinning 2.5D Windmill Sails on Fertile Provinces
     for (const wm of this.animatedWindmills) {
       const frame = Math.floor(timeSec * 2.6 + wm.phase) % 2;
       const sail = frame === 0 ? this.atlas.windmillSailA : this.atlas.windmillSailB;
@@ -1835,13 +2130,13 @@ export class GameRenderer {
       ctx.drawImage(sail, Math.round(wm.x - sw * 0.5), Math.round(wm.y - sh * 0.5), sw, sh);
     }
 
-    // 2f. Subtle Warm Hearth Window Twinkle in Villages
+    // 2f. Subtle Warm Hearth Window Twinkle aligned to 2.5D Staggered Village Cottages
     for (const vil of this.animatedVillages) {
       const glow = Math.sin(timeSec * 3.4 + vil.phase);
       if (glow > 0.25) {
-        ctx.fillStyle = glow > 0.7 ? 'rgba(254, 240, 138, 0.65)' : 'rgba(251, 191, 36, 0.42)';
+        ctx.fillStyle = glow > 0.7 ? 'rgba(254, 240, 138, 0.70)' : 'rgba(251, 191, 36, 0.44)';
         ctx.fillRect(vil.x - 8, vil.y - 3, 2, 2);
-        ctx.fillRect(vil.x + 8, vil.y - 3, 2, 2);
+        ctx.fillRect(vil.x + 6, vil.y - 7, 2, 2);
       }
     }
   }
@@ -2466,16 +2761,18 @@ export class GameRenderer {
     const towerLvl = isScouted ? getBuildingLevel(t, 'tower') : 0;
     const forgeLvl = isScouted ? getBuildingLevel(t, 'forge') : 0;
 
-    // Helper: crisp square pixel level pips under upgraded Lv.2 / Lv.3 buildings
+    // Helper: crisp warm-walnut & gold beveled 2.5D level pips under upgraded Lv.2 / Lv.3 buildings
     const drawLevelPips = (centerX: number, bottomY: number, lvl: number) => {
       if (lvl < 2) return;
       const totalW = lvl * 4 + (lvl - 1) * 2;
       const startX = Math.round(centerX - totalW * 0.5);
       const y0 = Math.round(bottomY);
-      ctx.fillStyle = '#090e18';
-      ctx.fillRect(startX - 1, y0 - 1, totalW + 2, 6);
-      const fill = lvl === 3 ? '#fde047' : '#cbd5e1';
-      const inner = lvl === 3 ? '#fffbeb' : '#f8fafc';
+      ctx.fillStyle = '#231c18';
+      ctx.fillRect(startX - 2, y0 - 1, totalW + 4, 6);
+      ctx.fillStyle = lvl === 3 ? '#7c5718' : '#574e44';
+      ctx.fillRect(startX - 1, y0, totalW + 2, 4);
+      const fill = lvl === 3 ? '#f5c242' : '#e2d9c8';
+      const inner = lvl === 3 ? '#fffbeb' : '#ffffff';
       for (let i = 0; i < lvl; i++) {
         const px = startX + i * 6;
         ctx.fillStyle = fill;
@@ -2485,29 +2782,61 @@ export class GameRenderer {
       }
     };
 
-    // 0. Coastal Port Pier Sprite anchored directly at shoreline coastPoint (Lv.1 -> Lv.2 -> Lv.3)
+    // 0. Coastal 2.5D Port Quay & Lighthouse anchored at shoreline coastPoint (Lv.1 -> Lv.2 -> Lv.3)
     if (portLvl > 0 && t.coastPoint) {
       const portSpr = sprites.portLevels[portLvl - 1];
       const pw = portSpr.width * 2;
       const ph = portSpr.height * 2;
       const px = Math.round(t.coastPoint.x - pw * 0.5);
-      const py = Math.round(t.coastPoint.y - ph * 0.65);
+      const py = Math.round(t.coastPoint.y - ph * 0.64);
+
+      // 2.5D directional SE water shadow + gentle coastal surf ring around pilings
+      ctx.save();
+      const surfPhase = 0.5 + 0.5 * Math.sin(timeSec * 3.1 + t.id * 1.3);
+      ctx.fillStyle = 'rgba(10, 22, 38, 0.38)';
+      ctx.beginPath();
+      ctx.ellipse(
+        t.coastPoint.x + 4,
+        py + ph - 3,
+        pw * 0.54,
+        6.2,
+        0.08,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+      ctx.strokeStyle = `rgba(186, 230, 253, ${(0.28 + surfPhase * 0.24).toFixed(2)})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(
+        t.coastPoint.x,
+        py + ph - 3,
+        pw * (0.48 + surfPhase * 0.05),
+        4.6 + surfPhase * 0.9,
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.stroke();
 
       if (portLvl === 3) {
         const gPulse = 0.5 + 0.5 * Math.sin(timeSec * 3.8 + t.id);
         const pIdx = Math.min(PORT_GLOW_COLORS.length - 1, Math.floor(gPulse * PORT_GLOW_COLORS.length));
         ctx.fillStyle = PORT_GLOW_COLORS[pIdx];
-        ctx.fillRect(px - 2, py + ph - 8, pw + 4, 8);
+        ctx.beginPath();
+        ctx.ellipse(t.coastPoint.x, py + ph - 4, pw * 0.54, 6.5, 0, 0, Math.PI * 2);
+        ctx.fill();
       }
+      ctx.restore();
 
       ctx.drawImage(portSpr, px, py, pw, ph);
 
-      // Escalating lighthouse beacon on port tower
+      // Escalating warm lighthouse beacon aligned with the 2.5D port lantern cupola
       const lampOn = Math.floor(timeSec * (portLvl === 3 ? 4.5 : 3) + t.id) % 2 === 0;
       if (lampOn || portLvl === 3) {
-        const bx = portLvl === 3 ? px + 5 : px + 4;
-        const by = portLvl === 3 ? py + 2 : py + 2;
-        ctx.fillStyle = portLvl === 3 ? 'rgba(254, 240, 138, 0.72)' : 'rgba(254, 240, 138, 0.55)';
+        const bx = portLvl === 3 ? px + 7 : portLvl === 2 ? px + 6 : px + 4;
+        const by = portLvl === 3 ? py + 4 : portLvl === 2 ? py + 4 : py + 2;
+        ctx.fillStyle = portLvl === 3 ? 'rgba(254, 240, 138, 0.68)' : 'rgba(254, 240, 138, 0.50)';
         ctx.fillRect(bx - 3, by - 2, portLvl === 3 ? 12 : 8, portLvl === 3 ? 8 : 6);
         ctx.fillStyle = '#fef9c3';
         ctx.fillRect(bx, by, portLvl === 3 ? 6 : 4, 4);
@@ -2554,68 +2883,197 @@ export class GameRenderer {
       ctx.fillRect(cx - 25, cy + 8, 50, 2);
     }
 
-    // 3. Royal Shield Commander Power Glowing Pixel Barrier
+    // 2b. Subtle 2.5D Perspective Ground Selection Halo hugging the Voronoi terrain plane
+    if (isSelected) {
+      const selPulse = 0.72 + 0.28 * Math.sin(timeSec * 5.2);
+      ctx.save();
+      ctx.strokeStyle = `rgba(253, 224, 71, ${selPulse.toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 7, 34, 14, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.12)';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 3. Royal Shield Commander Power Glowing 2.5D Dome & Ground Barrier
     if (isScouted && t.shieldTimer > 0) {
       const pulse = Math.sin(timeSec * 10) > 0 ? '#93c5fd' : '#38bdf8';
+      ctx.save();
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy - 6, 32, 24, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.strokeStyle = pulse;
-      ctx.lineWidth = 3;
-      ctx.strokeRect(cx - 32, cy - 30, 64, 48);
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
-      ctx.fillRect(cx - 30, cy - 28, 60, 44);
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy - 6, 32, 24, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
-    // 4. Pixel Ground Shadow under Castle (+ Sacred Sanctuary Golden Aura in King of the Hill)
+    // 4. Voronoi-Integrated 2.5D Hilltop Bailey Terrace, Cobblestone Plinth & Directional SE Cast Shadow
+    const totalBuildingLevelsEarly = barracksLvl + towerLvl + mineLvl + forgeLvl + portLvl;
+    const isGrandEarly =
+      t.isSacredCitadel ||
+      (isScouted && t.owner >= 0 && (t.military >= 45 || totalBuildingLevelsEarly >= 3));
+    const isSmallEarly =
+      !t.isSacredCitadel &&
+      isScouted &&
+      !isGrandEarly &&
+      t.military < 18 &&
+      totalBuildingLevelsEarly === 0;
+    const padRx = isGrandEarly ? 31 : isSmallEarly ? 22 : 26;
+    const padRy = isGrandEarly ? 12.5 : isSmallEarly ? 9 : 10.5;
+
     if (t.isSacredCitadel) {
       const sPulse = 0.5 + 0.5 * Math.sin(timeSec * 3.4);
+      ctx.save();
       ctx.fillStyle = sPulse > 0.5 ? 'rgba(250, 204, 21, 0.24)' : 'rgba(250, 204, 21, 0.14)';
-      ctx.fillRect(cx - 34, cy - 26, 68, 44);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 6, 38, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.strokeStyle = sPulse > 0.5 ? '#fde047' : '#eab308';
       ctx.lineWidth = 2;
-      ctx.strokeRect(cx - 34, cy - 26, 68, 44);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 6, 38, 16, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
-    ctx.fillStyle = 'rgba(8, 12, 22, 0.55)';
-    ctx.fillRect(cx - 24, cy + 7, 48, 7);
-    ctx.fillRect(cx - 20, cy + 12, 40, 3);
 
-    // Helper: clean carved-stone ground foundation pad for annexed buildings in an uncluttered radial arc
-    const drawBuildingPad = (bx: number, by: number, bw: number, bh: number) => {
-      const py = by + bh - 5;
-      ctx.fillStyle = 'rgba(8, 12, 22, 0.52)';
-      ctx.fillRect(bx - 3, py, bw + 6, 7);
-      ctx.fillStyle = 'rgba(136, 146, 160, 0.34)';
-      ctx.fillRect(bx - 2, py + 1, bw + 4, 4);
+    // 4a. Soft Voronoi-blended earthen hillside rise beneath castle (SE slope shaded, NW rim sunlit)
+    ctx.save();
+    ctx.fillStyle = 'rgba(26, 22, 16, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(cx + 3, cy + 9.5, padRx + 4, padRy + 2.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 4b. Sculpted 2.5D limestone/cobblestone bailey terrace with raised front lip
+    const terraceGrad = ctx.createLinearGradient(cx - padRx, cy - 2, cx + padRx, cy + 16);
+    terraceGrad.addColorStop(0, 'rgba(232, 220, 192, 0.72)');
+    terraceGrad.addColorStop(0.55, 'rgba(186, 172, 144, 0.68)');
+    terraceGrad.addColorStop(1, 'rgba(104, 92, 74, 0.74)');
+    ctx.fillStyle = terraceGrad;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 7, padRx, padRy, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle faction-tinted heraldic courtyard inlay rim on owned fortresses
+    if (isScouted && t.owner >= 0 && faction) {
+      ctx.strokeStyle = `${faction.color}66`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 7, padRx - 2.5, padRy - 1.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Crisp NW sunlit highlight arc + SE stone terrace edge shadow
+    ctx.strokeStyle = 'rgba(252, 245, 224, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 6.5, padRx, padRy, 0, Math.PI * 1.05, Math.PI * 1.85);
+    ctx.stroke();
+
+    // 4c. Directional NW-to-SE 3D Cast Shadow thrown by the fortress across the terrace
+    ctx.fillStyle = 'rgba(14, 18, 24, 0.44)';
+    ctx.beginPath();
+    ctx.ellipse(cx + 7, cy + 8.5, padRx * 0.88, padRy * 0.68, 0.14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(12, 16, 22, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(cx + 2, cy + 7.5, padRx * 0.76, padRy * 0.56, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Helper: grounded 2.5D sculpted hillside stone terrace + directional SE cast shadow matching the main castle
+    const drawBuildingPad = (bx: number, by: number, bw: number, bh: number, isGilded = false) => {
+      const pcx = bx + bw * 0.5;
+      const pcy = by + bh - 2.5;
+      const rx = bw * 0.54;
+      const ry = Math.max(5.2, Math.min(8.2, bw * 0.21));
+      ctx.save();
+      // Soft Voronoi-blended earthen hillside mound rim
+      ctx.fillStyle = 'rgba(26, 22, 16, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(pcx + 2, pcy + 2.2, rx + 2.5, ry + 1.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2.5D NW-sunlit to SE-shaded limestone terrace plinth
+      const bGrad = ctx.createLinearGradient(pcx - rx, pcy - ry, pcx + rx, pcy + ry + 3);
+      bGrad.addColorStop(0, isGilded ? 'rgba(245, 232, 198, 0.78)' : 'rgba(232, 220, 192, 0.70)');
+      bGrad.addColorStop(0.55, 'rgba(186, 172, 144, 0.65)');
+      bGrad.addColorStop(1, 'rgba(104, 92, 74, 0.74)');
+      ctx.fillStyle = bGrad;
+      ctx.beginPath();
+      ctx.ellipse(pcx, pcy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle faction-tinted or golden heraldic terrace inlay
+      if (isGilded) {
+        ctx.strokeStyle = 'rgba(234, 179, 56, 0.58)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(pcx, pcy, rx - 1.8, ry - 1.0, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (isScouted && t.owner >= 0 && faction) {
+        ctx.strokeStyle = `${faction.color}55`;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.ellipse(pcx, pcy, rx - 1.8, ry - 1.0, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Crisp NW sunlit lip highlight arc
+      ctx.strokeStyle = 'rgba(252, 245, 224, 0.44)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(pcx, pcy - 0.4, rx, ry, 0, Math.PI * 1.05, Math.PI * 1.85);
+      ctx.stroke();
+
+      // Directional NW-to-SE 3D cast shadow thrown by the building onto its terrace
+      ctx.fillStyle = 'rgba(14, 18, 24, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(pcx + 4.8, pcy + 1.4, rx * 0.86, ry * 0.68, 0.14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     };
 
-    // 5a. Back-Row Constructed Buildings (Tower upper-left & Forge upper-right) — organized radial arc
+    // 5a. Back-Row 2.5D Constructed Buildings (Guard Tower NW & War Forge NE) — true painter's order behind castle
     if (towerLvl > 0) {
-      const towerSpr = this.atlas.towerLevels[towerLvl - 1];
+      const towerSpr = sprites.towerLevels[towerLvl - 1];
       const tw = towerSpr.width * 2;
       const th = towerSpr.height * 2;
-      const tx = cx - 28 - Math.round(tw * 0.58);
-      const ty = cy - 19 - th;
+      const tx = cx - 28 - Math.round(tw * 0.56);
+      const ty = cy - 12 - th;
       const towerPulse = 0.5 + 0.5 * Math.sin(timeSec * (2.9 + towerLvl * 0.7) + t.id * 0.9);
       const towerStep = Math.floor(towerPulse * 4);
 
-      drawBuildingPad(tx, ty, tw, th);
+      drawBuildingPad(tx, ty, tw, th, towerLvl === 3);
       if (towerLvl === 3) {
-        // Floating Arcane Spire Crown Aura
         ctx.fillStyle =
-          towerStep >= 2 ? 'rgba(56, 189, 248, 0.36)' : 'rgba(250, 204, 21, 0.24)';
-        ctx.fillRect(tx + Math.round(tw * 0.5) - 7, ty - 2, 14, 12);
+          towerStep >= 2 ? 'rgba(56, 189, 248, 0.34)' : 'rgba(250, 204, 21, 0.24)';
+        ctx.fillRect(tx + Math.round(tw * 0.44) - 5, ty - 1, 14, 11);
       }
 
       ctx.drawImage(towerSpr, tx, ty, tw, th);
 
-      // Escalating Arcane Sentinel Crystal at tower crown
+      // Escalating Sentinel Crystal / Watch Brazier aligned at the 2.5D spire apex
       const beaconColors = ['#0369a1', '#0284c7', '#38bdf8', '#bae6fd'];
-      const crownX = tx + Math.round(tw * 0.5) - 2;
-      const crownY = towerLvl === 1 ? ty + 3 : ty + 2;
-      ctx.fillStyle =
-        towerLvl === 3 && towerStep === 3 ? '#fef9c3' : beaconColors[Math.min(3, towerStep)];
-      ctx.fillRect(crownX, crownY, 4, towerLvl === 3 ? 6 : 4);
-      if (towerStep >= 2 || towerLvl >= 2) {
+      const crownX = tx + Math.round(tw * (towerLvl === 1 ? 0.38 : 0.41));
+      const crownY = towerLvl === 1 ? ty + 2 : ty + 3;
+      if (towerLvl >= 2 || towerStep >= 2) {
+        ctx.fillStyle =
+          towerLvl === 1
+            ? '#fef08a'
+            : towerLvl === 3 && towerStep === 3
+              ? '#fef9c3'
+              : beaconColors[Math.min(3, towerStep)];
+        ctx.fillRect(crownX, crownY, 4, towerLvl === 3 ? 5 : 4);
+      }
+      if (towerLvl >= 2 && (towerStep >= 2 || towerLvl === 3)) {
         ctx.fillStyle = TOWER_HALO_COLORS[towerStep === 3 || towerLvl === 3 ? 1 : 0];
-        ctx.fillRect(crownX - 3, crownY - 2, 10, towerLvl === 3 ? 10 : 7);
+        ctx.fillRect(crownX - 3, crownY - 2, 10, towerLvl === 3 ? 9 : 7);
       }
       if (t.towerFireTimer > 0) {
         ctx.fillStyle = '#e0f2fe';
@@ -2623,43 +3081,48 @@ export class GameRenderer {
         ctx.fillStyle = towerLvl === 3 ? '#fde047' : '#38bdf8';
         ctx.fillRect(crownX + 10, crownY - 5, 6, 3);
       }
-      drawLevelPips(tx + tw * 0.5, ty + th - 2, towerLvl);
+      drawLevelPips(tx + tw * 0.5, ty + th - 1, towerLvl);
     }
 
     if (forgeLvl > 0) {
       const forgeSpr = this.atlas.forgeLevels[forgeLvl - 1];
       const fw = forgeSpr.width * 2;
       const fh = forgeSpr.height * 2;
-      const fx = cx + 22;
-      const fy = cy - 19 - fh;
+      const fx = cx + 21;
+      const fy = cy - 12 - fh;
       const forgePulse = 0.5 + 0.5 * Math.sin(timeSec * (4.3 + forgeLvl * 0.6) + t.id * 1.7);
       const forgeStep = Math.floor(forgePulse * 4);
 
-      drawBuildingPad(fx, fy, fw, fh);
-      // Breathing molten heat halo at furnace base
+      drawBuildingPad(fx, fy, fw, fh, forgeLvl === 3);
+      // Warm molten forge spill onto the 2.5D stone terrace
+      ctx.save();
       ctx.fillStyle =
         forgeLvl === 3
-          ? 'rgba(249, 115, 22, 0.34)'
+          ? 'rgba(249, 115, 22, 0.32)'
           : FORGE_AURA_COLORS[Math.min(3, forgeStep)];
-      ctx.fillRect(fx + 2, fy + fh - 6, fw - 4, 6);
+      ctx.beginPath();
+      ctx.ellipse(fx + fw * 0.46, fy + fh - 3, fw * 0.36, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
       ctx.drawImage(forgeSpr, fx, fy, fw, fh);
 
-      // Blazing molten furnace core scaled by tier
+      // Blazing molten furnace core aligned inside the 2.5D arched smelter bay
       const hearthColors = ['#9a3412', '#ea580c', '#f59e0b', '#fde047'];
       ctx.fillStyle = hearthColors[Math.min(3, forgeStep)];
-      const coreX = fx + Math.round(fw * 0.3);
-      const coreY = fy + Math.round(fh * 0.6);
+      const coreX = fx + Math.round(fw * (forgeLvl === 1 ? 0.31 : forgeLvl === 2 ? 0.44 : 0.40));
+      const coreY = fy + Math.round(fh * (forgeLvl === 1 ? 0.68 : 0.62));
       ctx.fillRect(coreX, coreY, forgeLvl === 3 ? 10 : 6, 5);
       if (forgeStep >= 2 || forgeLvl === 3) {
         ctx.fillStyle = forgeStep === 3 ? '#fffbeb' : '#fde047';
         ctx.fillRect(coreX + 2, coreY + 1, forgeLvl === 3 ? 6 : 2, 3);
       }
       if (forgeLvl === 3) {
-        // Pulsing molten volcanic cauldron top glow
+        // Pulsing molten volcanic crucible glow at top central chimney
         ctx.fillStyle = forgeStep >= 2 ? '#fef08a' : '#f97316';
-        ctx.fillRect(fx + Math.round(fw * 0.42), fy + 2, 6, 3);
+        ctx.fillRect(fx + Math.round(fw * 0.42), fy + 2, 7, 3);
       }
-      drawLevelPips(fx + fw * 0.5, fy + fh - 2, forgeLvl);
+      drawLevelPips(fx + fw * 0.5, fy + fh - 1, forgeLvl);
     }
 
     // 6. Tiered 16-Bit Pixel-Art Fortress Sprite (Outpost Keep -> Standard Fortress -> Grand Imperial Citadel!)
@@ -2686,55 +3149,65 @@ export class GameRenderer {
     const ch = castleSprite.height * 2;
     const castleTopY = cy - Math.round(ch * 0.72);
 
-    // Subtle gilded radial aura under Grand Imperial Citadels
+    // Subtle gilded radial terrace aura under Grand Imperial Citadels
     if (isGrand && !showHitFlash) {
       const beatLift = musicSync.active ? musicSync.beatPulse * 0.055 : 0;
       const auraNorm = Math.min(0.99, Math.max(0, 0.35 + 0.35 * Math.sin(timeSec * 3.2 + t.id) + beatLift * 4));
       const aIdx = Math.floor(auraNorm * GRAND_AURA_COLORS.length);
+      ctx.save();
       ctx.fillStyle = GRAND_AURA_COLORS[aIdx];
-      ctx.fillRect(cx - 26, cy + 5, 52, 8);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 7, 32, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     ctx.drawImage(castleSprite, cx - Math.round(cw * 0.5), castleTopY, cw, ch);
 
-    // 5b. Front-Flanking Constructed Buildings (Mine lower-left & Barracks lower-right) — cleanly clear of plaque below
+    // 5b. Front-Flanking 2.5D Constructed Buildings (Mine SW & Barracks SE) — cleanly clear of plaque below
     if (mineLvl > 0) {
       const mineSpr = this.atlas.mineLevels[mineLvl - 1];
       const mw = mineSpr.width * 2;
       const mh = mineSpr.height * 2;
-      const mx = cx - 32 - Math.round(mw * 0.62);
-      const my = cy + 8 - mh;
+      const mx = cx - 32 - Math.round(mw * 0.58);
+      const my = cy + 11 - mh;
       const minePulse = 0.5 + 0.5 * Math.sin(timeSec * (3.2 + mineLvl * 0.6) + t.id * 1.15);
       const mineStep = Math.floor(minePulse * 4);
 
-      drawBuildingPad(mx, my, mw, mh);
+      drawBuildingPad(mx, my, mw, mh, mineLvl === 3);
       if (mineStep >= 1 || mineLvl === 3) {
+        ctx.save();
         ctx.fillStyle =
           mineLvl === 3
             ? 'rgba(250, 204, 21, 0.28)'
             : MINE_AURA_COLORS[Math.min(3, mineStep)];
-        ctx.fillRect(mx, my + mh - 5, mw, 6);
+        ctx.beginPath();
+        ctx.ellipse(mx + mw * 0.48, my + mh - 3, mw * 0.40, 4.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
       ctx.drawImage(mineSpr, mx, my, mw, mh);
 
-      // Pulsing golden ore / vault gleam scaled by tier
+      // Pulsing golden ore / vault gleam aligned to the 2.5D mine tunnel & ore cart
       const lanternColors = ['#92400e', '#d97706', '#fbbf24', '#fef08a'];
+      const gleamX = mx + Math.round(mw * 0.44);
+      const gleamY = my + Math.round(mh * (mineLvl === 1 ? 0.54 : mineLvl === 2 ? 0.58 : 0.60));
       ctx.fillStyle = lanternColors[Math.min(3, mineStep)];
-      ctx.fillRect(mx + Math.round(mw * 0.42), my + Math.round(mh * 0.58), 4, 4);
+      ctx.fillRect(gleamX, gleamY, 4, 4);
       if (mineStep >= 2 || mineLvl >= 2) {
         ctx.fillStyle = '#fef9c3';
-        ctx.fillRect(mx + Math.round(mw * 0.46), my + Math.round(mh * 0.62), 2, 2);
+        ctx.fillRect(gleamX + 1, gleamY + 1, 2, 2);
       }
       if (mineLvl === 3 && mineStep >= 2) {
         ctx.fillStyle = '#fffbeb';
-        ctx.fillRect(mx + Math.round(mw * 0.46), my + 3, 3, 3);
+        ctx.fillRect(mx + Math.round(mw * 0.45), my + 4, 3, 3);
         ctx.fillStyle = '#fde047';
-        ctx.fillRect(mx + 3, my + mh - 5, 3, 2);
-        ctx.fillRect(mx + mw - 6, my + mh - 5, 3, 2);
+        ctx.fillRect(mx + 4, my + mh - 7, 3, 2);
+        ctx.fillRect(mx + mw - 8, my + mh - 7, 3, 2);
       } else if (mineStep === 3) {
         ctx.fillStyle = '#fef08a';
-        ctx.fillRect(mx + 5, my + 7, 2, 2);
-        ctx.fillRect(mx + mw - 7, my + 8, 2, 2);
+        ctx.fillRect(mx + Math.round(mw * 0.38), my + mh - 6, 2, 2);
+        ctx.fillRect(mx + Math.round(mw * 0.54), my + mh - 6, 2, 2);
       }
       drawLevelPips(mx + mw * 0.5, my + mh + 1, mineLvl);
     }
@@ -2743,44 +3216,53 @@ export class GameRenderer {
       const barSpr = sprites.barracksLevels[barracksLvl - 1];
       const bw = barSpr.width * 2;
       const bh = barSpr.height * 2;
-      const bx = cx + 25;
-      const by = cy + 9 - bh;
+      const bx = cx + 24;
+      const by = cy + 11 - bh;
       const barPulse = 0.5 + 0.5 * Math.sin(timeSec * (4.4 + barracksLvl * 0.5) + t.id * 1.4);
       const barStep = Math.floor(barPulse * 3);
 
-      drawBuildingPad(bx, by, bw, bh);
+      drawBuildingPad(bx, by, bw, bh, barracksLvl === 3);
       if (barracksLvl === 3) {
+        ctx.save();
         ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
-        ctx.fillRect(bx - 1, by + bh - 5, bw + 2, 6);
+        ctx.beginPath();
+        ctx.ellipse(bx + bw * 0.5, by + bh - 3, bw * 0.44, 4.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
       ctx.drawImage(barSpr, bx, by, bw, bh);
 
-      // Warm torch brazier(s) at gate — twin golden braziers on Lv.3 Royal War Academy!
+      // Warm torch brazier(s) flanking the 2.5D barracks entrance — twin gilded beacons on Lv.3 War Academy
       ctx.fillStyle = barStep === 2 ? '#fef08a' : barStep === 1 ? '#fb923c' : '#ea580c';
       if (barracksLvl === 3) {
-        ctx.fillRect(bx + 3, by + 8, 3, 3);
-        ctx.fillRect(bx + bw - 8, by + 8, 3, 3);
+        const leftBrazierX = bx + 11;
+        const rightBrazierX = bx + 25;
+        const brazierY = by + 23;
+        ctx.fillRect(leftBrazierX, brazierY, 3, 3);
+        ctx.fillRect(rightBrazierX, brazierY, 3, 3);
         if (barStep >= 1) {
           ctx.fillStyle = 'rgba(254, 240, 138, 0.45)';
-          ctx.fillRect(bx + 2, by + 7, 5, 5);
-          ctx.fillRect(bx + bw - 9, by + 7, 5, 5);
+          ctx.fillRect(leftBrazierX - 1, brazierY - 1, 5, 5);
+          ctx.fillRect(rightBrazierX - 1, brazierY - 1, 5, 5);
         }
       } else {
-        ctx.fillRect(bx + Math.round(bw * 0.36), by + Math.round(bh * 0.56), 3, 3);
+        const torchX = bx + Math.round(bw * (barracksLvl === 1 ? 0.48 : 0.44));
+        const torchY = by + Math.round(bh * 0.72);
+        ctx.fillRect(torchX, torchY, 3, 3);
         if (barStep === 2) {
           ctx.fillStyle = 'rgba(251, 191, 36, 0.35)';
-          ctx.fillRect(
-            bx + Math.round(bw * 0.36) - 1,
-            by + Math.round(bh * 0.56) - 1,
-            5,
-            5
-          );
+          ctx.fillRect(torchX - 1, torchY - 1, 5, 5);
         }
       }
-      // Fluttering pennant tip
+      // Fluttering pennant tip aligned to the 2.5D barracks flagpole
       const flagOffset = Math.floor(timeSec * 4 + t.id) % 2;
       ctx.fillStyle = barracksLvl === 3 ? '#fde047' : faction ? faction.borderGlow : '#f87171';
-      ctx.fillRect(bx + Math.round(bw * 0.45) + flagOffset, by + 1, 3, 2);
+      ctx.fillRect(
+        bx + Math.round(bw * (barracksLvl === 1 ? 0.47 : barracksLvl === 2 ? 0.48 : 0.48)) + flagOffset,
+        by + 2,
+        3,
+        2
+      );
       drawLevelPips(bx + bw * 0.5, by + bh + 1, barracksLvl);
     }
 
@@ -2876,12 +3358,22 @@ export class GameRenderer {
     const oy = 2;
     const centerRelX = Math.round(plateW / 2) + ox;
 
-    pctx.fillStyle = '#090e18';
+    // Warm dark-walnut & antique-gold beveled plaque frame harmonizing with 2.5D castles & royal HUD
+    pctx.fillStyle = '#120d0a';
     pctx.fillRect(0, 0, plateW + 4, plateH + 4);
-    pctx.fillStyle = isSelected ? '#fbbf24' : isThreatened ? '#f87171' : glowColor;
+    pctx.fillStyle = isSelected ? '#fde047' : isThreatened ? '#f87171' : '#b8883e';
     pctx.fillRect(1, 1, plateW + 2, plateH + 2);
-    pctx.fillStyle = '#101827';
+    // Crisp faction color accent pip along top edge of plaque
+    pctx.fillStyle = isSelected ? '#fef08a' : glowColor;
+    pctx.fillRect(ox + 2, 1, plateW - 4, 1);
+    pctx.fillStyle = '#111a2b';
     pctx.fillRect(ox, oy, plateW, plateH);
+    // Subtle corner gold rivets
+    pctx.fillStyle = isSelected ? '#fef08a' : '#e4b456';
+    pctx.fillRect(1, 1, 2, 2);
+    pctx.fillRect(plateW + 1, 1, 2, 2);
+    pctx.fillRect(1, plateH + 1, 2, 2);
+    pctx.fillRect(plateW + 1, plateH + 1, 2, 2);
 
     // Tiny pixel sword icon next to Military
     pctx.fillStyle = '#f87171';
