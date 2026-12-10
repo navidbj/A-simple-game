@@ -1,0 +1,77 @@
+name: Build Windows EXE
+
+on:
+  push:
+    tags:
+      - 'v*'
+  release:
+    types:
+      - published
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'GitHub Release tag to attach the EXE to (e.g. v0.4.0)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install dependencies and build Windows EXE
+        run: |
+          npm install
+          npm run build:exe
+
+      - name: Resolve release tag and package EXE
+        id: pkg
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.release_tag }}"
+          if (-not $tag -and "${{ github.event_name }}" -eq "release") {
+            $tag = "${{ github.event.release.tag_name }}"
+          }
+          if (-not $tag -and "${{ github.ref }}" -like "refs/tags/*") {
+            $tag = "${{ github.ref_name }}"
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+          if ($tag) {
+            $out = "Fath-e-Ghalamro-$tag.exe"
+          } else {
+            $out = "Fath-e-Ghalamro.exe"
+          }
+          Copy-Item -Path "release/Fath-e-Ghalamro.exe" -Destination $out -Force
+          "exe_file=$out" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Upload EXE workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg.outputs.exe_file }}
+          path: ${{ steps.pkg.outputs.exe_file }}
+
+      - name: Attach EXE to GitHub Release
+        if: steps.pkg.outputs.tag != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ steps.pkg.outputs.tag }}"
+          $file = "${{ steps.pkg.outputs.exe_file }}"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $file --clobber
+          } else {
+            Write-Host "Release $tag does not exist yet; skipping release upload."
+          }
