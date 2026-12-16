@@ -21,7 +21,8 @@ interface TopHudBarProps {
   compact: boolean;
   muted: boolean;
   musicMuted: boolean;
-  masterVolume: number;
+  musicVolume: number;
+  sfxVolume: number;
   zoomLevel: number;
   battleLogOpen: boolean;
   gameSpeed: number;
@@ -30,7 +31,8 @@ interface TopHudBarProps {
   onNewMap: () => void;
   onToggleMusic: () => void;
   onToggleMute: () => void;
-  onChangeVolume: (volume: number) => void;
+  onChangeMusicVolume: (volume: number) => void;
+  onChangeSfxVolume: (volume: number) => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onResetZoom: () => void;
@@ -50,7 +52,8 @@ export const TopHudBar = memo(function TopHudBar({
   compact,
   muted,
   musicMuted,
-  masterVolume,
+  musicVolume,
+  sfxVolume,
   zoomLevel,
   battleLogOpen,
   gameSpeed,
@@ -59,7 +62,8 @@ export const TopHudBar = memo(function TopHudBar({
   onNewMap,
   onToggleMusic,
   onToggleMute,
-  onChangeVolume,
+  onChangeMusicVolume,
+  onChangeSfxVolume,
   onZoomIn,
   onZoomOut,
   onResetZoom,
@@ -514,30 +518,51 @@ export const TopHudBar = memo(function TopHudBar({
                 </button>
 
                 {soundMenuOpen && (
-                  <div className="absolute left-0 top-full mt-2 w-56 hud-royal-frame rounded-sm p-1 z-50">
-                    <div className="hud-wood-tray p-2.5 flex flex-col gap-2 text-xs font-bold">
-                      <div className="flex items-center justify-between text-[11px] text-[#f3ce72]">
-                        <span>میزان صدا</span>
-                        <span className="font-num text-[#fffbeb]">
-                          {muted ? '۰٪ (قطع)' : `${Math.round(masterVolume * 100)}٪`}
-                        </span>
+                  <div className="absolute left-0 top-full mt-2 w-60 hud-royal-frame rounded-sm p-1 z-50">
+                    <div className="hud-wood-tray p-2.5 flex flex-col gap-2.5 text-xs font-bold">
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center justify-between text-[11px] text-[#f3ce72]">
+                          <span>صدای موسیقی</span>
+                          <span className="font-num text-[#fffbeb]">
+                            {muted || musicMuted ? '۰٪ (قطع)' : `${Math.round(musicVolume * 100)}٪`}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={muted || musicMuted ? 0 : Math.round(musicVolume * 100)}
+                          onChange={(e) => onChangeMusicVolume(Number(e.target.value) / 100)}
+                          aria-label="تنظیم میزان صدای موسیقی"
+                          className="w-full accent-amber-400 cursor-pointer"
+                        />
                       </div>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        value={muted ? 0 : Math.round(masterVolume * 100)}
-                        onChange={(e) => onChangeVolume(Number(e.target.value) / 100)}
-                        aria-label="تنظیم میزان صدا"
-                        className="w-full accent-amber-400 cursor-pointer"
-                      />
-                      <div className="flex items-center gap-1.5">
+
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center justify-between text-[11px] text-[#f3ce72]">
+                          <span>صدای افکت‌ها (SFX)</span>
+                          <span className="font-num text-[#fffbeb]">
+                            {muted ? '۰٪ (قطع)' : `${Math.round(sfxVolume * 100)}٪`}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={muted ? 0 : Math.round(sfxVolume * 100)}
+                          onChange={(e) => onChangeSfxVolume(Number(e.target.value) / 100)}
+                          aria-label="تنظیم میزان صدای افکت‌ها"
+                          className="w-full accent-amber-400 cursor-pointer"
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-1.5 pt-0.5 border-t border-[#c9963e]/25">
                         <button
                           type="button"
                           onClick={onToggleMute}
                           className="flex-1 min-h-[34px] hud-wood-btn px-2 py-1 text-[11px] text-[#f6efe0] cursor-pointer"
                         >
-                          {muted ? 'وصل صدا' : 'قطع صدا'}
+                          {muted ? 'وصل کل صدا' : 'قطع کل صدا'}
                         </button>
                         <button
                           type="button"

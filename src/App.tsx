@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { soundEngine } from './game/audio';
 import { BattleLogPanel } from './components/BattleLogPanel';
 import { BottomCommandDock } from './components/BottomCommandDock';
 import { CommanderPowersRail } from './components/CommanderPowersRail';
@@ -16,8 +17,14 @@ export default function App() {
   const game = useGameController();
   const showRotatePrompt = viewport.isPortraitPhone && !game.portraitDismissed;
   const { setShortcutsOpen, setPortraitDismissed } = game;
-  const handleOpenShortcuts = useCallback(() => setShortcutsOpen(true), [setShortcutsOpen]);
-  const handleCloseShortcuts = useCallback(() => setShortcutsOpen(false), [setShortcutsOpen]);
+  const handleOpenShortcuts = useCallback(() => {
+    setShortcutsOpen(true);
+    soundEngine.playModalToggle(true);
+  }, [setShortcutsOpen]);
+  const handleCloseShortcuts = useCallback(() => {
+    setShortcutsOpen(false);
+    soundEngine.playModalToggle(false);
+  }, [setShortcutsOpen]);
   const handleDismissPortrait = useCallback(() => setPortraitDismissed(true), [setPortraitDismissed]);
 
   return (
@@ -73,7 +80,8 @@ export default function App() {
             compact={viewport.isCompact}
             muted={game.muted}
             musicMuted={game.musicMuted}
-            masterVolume={game.masterVolume}
+            musicVolume={game.musicVolume}
+            sfxVolume={game.sfxVolume}
             zoomLevel={game.zoomLevel}
             battleLogOpen={game.battleLogOpen}
             gameSpeed={game.gameSpeed}
@@ -82,7 +90,8 @@ export default function App() {
             onNewMap={game.handleNewMapInGame}
             onToggleMusic={game.handleToggleMusic}
             onToggleMute={game.handleToggleMute}
-            onChangeVolume={game.handleChangeVolume}
+            onChangeMusicVolume={game.handleChangeMusicVolume}
+            onChangeSfxVolume={game.handleChangeSfxVolume}
             onZoomIn={game.handleZoomIn}
             onZoomOut={game.handleZoomOut}
             onResetZoom={game.handleResetZoom}

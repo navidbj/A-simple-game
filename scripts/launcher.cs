@@ -211,6 +211,7 @@ namespace FathGhalamroLauncher
                             sb.Append("Content-Range: bytes ").Append(start).Append("-").Append(end).Append("/").Append(body.Length).Append("\r\n");
                         }
                         sb.Append("Content-Length: ").Append(len).Append("\r\n");
+                        sb.Append("Access-Control-Allow-Origin: *\r\n");
                         sb.Append("Cache-Control: no-cache\r\n");
                         sb.Append("Connection: close\r\n\r\n");
 

@@ -131,3 +131,69 @@ test('soundEngine.toggleMute restores audible masterVolume after sliding volume 
     `Expected unmute to restore audible masterVolume, got ${soundEngine.getMasterVolume()}`
   );
 });
+
+test('soundEngine separates musicVolume and sfxVolume and unmutes cleanly when raised', () => {
+  soundEngine.setMuted(false);
+  soundEngine.setMusicVolume(0.7);
+  soundEngine.setSfxVolume(0.45);
+  assert.equal(soundEngine.getMusicVolume(), 0.7);
+  assert.equal(soundEngine.getSfxVolume(), 0.45);
+  assert.equal(soundEngine.isMusicMuted(), false);
+
+  soundEngine.setMusicVolume(0);
+  assert.equal(soundEngine.isMusicMuted(), true);
+  assert.equal(soundEngine.getMusicVolume(), 0);
+
+  soundEngine.setMusicVolume(0.55);
+  assert.equal(soundEngine.isMusicMuted(), false);
+  assert.equal(soundEngine.getMusicVolume(), 0.55);
+
+  soundEngine.setMuted(true);
+  soundEngine.setSfxVolume(0.8);
+  assert.equal(soundEngine.isMuted(), false);
+  assert.equal(soundEngine.getSfxVolume(), 0.8);
+});
+
+test('all new and existing SFX methods execute safely in headless Node', () => {
+  soundEngine.playSelect();
+  soundEngine.playDeselect();
+  soundEngine.playRatioTick(2);
+  soundEngine.playSpeedChange(1);
+  soundEngine.playZoom('in');
+  soundEngine.playZoom('out');
+  soundEngine.playZoom('reset');
+  soundEngine.playModalToggle(true);
+  soundEngine.playModalToggle(false);
+  soundEngine.playError();
+  soundEngine.playDispatch();
+  soundEngine.playNavalLaunch();
+  soundEngine.playRally();
+  soundEngine.playSupplySet(true);
+  soundEngine.playSupplySet(false);
+  soundEngine.playReinforce();
+
+  for (const b of ['barracks', 'tower', 'mine', 'forge', 'port'] as const) {
+    for (const lvl of [1, 2, 3]) {
+      soundEngine.playBuild(b, lvl);
+    }
+  }
+  for (const p of ['mobilize', 'blitz', 'shield'] as const) {
+    soundEngine.playPower(p);
+  }
+
+  soundEngine.playClash(false);
+  soundEngine.playClash(true);
+  soundEngine.playSkirmishStart(true);
+  soundEngine.playSkirmishStart(false);
+  soundEngine.playSkirmishEnd(true);
+  soundEngine.playSkirmishEnd(false);
+  soundEngine.playTowerBlock();
+  soundEngine.playCapture(true, false, true);
+  soundEngine.playCapture(false, true, false);
+  soundEngine.playVictory();
+  soundEngine.playDefeat();
+
+  const diag = soundEngine.getDiagnostics();
+  assert.equal(diag.ctxState, 'uninitialized');
+  assert.equal(diag.musicMode, 'idle');
+});

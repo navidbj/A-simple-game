@@ -144,6 +144,8 @@ export function useGameController() {
   const [muted, setMuted] = useState(() => soundEngine.isMuted());
   const [musicMuted, setMusicMuted] = useState(() => soundEngine.isMusicMuted());
   const [masterVolume, setMasterVolume] = useState(() => soundEngine.getMasterVolume());
+  const [musicVolume, setMusicVolume] = useState(() => soundEngine.getRawMusicVolume());
+  const [sfxVolume, setSfxVolume] = useState(() => soundEngine.getSfxVolume());
   const [zoomLevel, setZoomLevel] = useState(1);
   const [gameSpeed, setGameSpeed] = useState<GameSpeed>(1);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -215,23 +217,55 @@ export function useGameController() {
 
   const handleEventsAudio = useCallback((events: SimEvent[], isPlaying: boolean) => {
     if (!isPlaying || events.length === 0) return;
-    let playedClash = false;
+    const sim = simRef.current;
+    const visibleIds = sim.mode === 'classic' ? computePlayerVision(sim) : null;
     for (const ev of events) {
       if (ev.type === 'victory') {
         soundEngine.playVictory();
       } else if (ev.type === 'defeat') {
         soundEngine.playDefeat();
       } else if (ev.type === 'capture') {
-        soundEngine.playCapture(Boolean(ev.capturedByPlayer));
+        const isSacred =
+          sim.sacredCitadelId !== null && ev.territoryId === sim.sacredCitadelId;
+        const lostByPlayer = ev.previousOwner === 0 && !ev.capturedByPlayer;
+        if (
+          ev.capturedByPlayer ||
+          lostByPlayer ||
+          !visibleIds ||
+          (ev.territoryId !== undefined && visibleIds.has(ev.territoryId))
+        ) {
+          soundEngine.playCapture(Boolean(ev.capturedByPlayer), lostByPlayer, isSacred);
+        }
       } else if (ev.type === 'tower_block' && ev.owner === 0) {
         soundEngine.playTowerBlock();
-      } else if ((ev.type === 'clash' || ev.type === 'skirmish_start') && !playedClash) {
-        soundEngine.playClash();
-        playedClash = true;
+      } else if (ev.type === 'clash') {
+        if (
+          ev.owner === 0 ||
+          (ev.targetId !== undefined && sim.territories[ev.targetId]?.owner === 0)
+        ) {
+          soundEngine.playClash(Boolean(ev.isNaval));
+        }
+      } else if (ev.type === 'skirmish_start') {
+        const playerInvolved = ev.owner === 0 || ev.previousOwner === 0;
+        if (
+          playerInvolved ||
+          !visibleIds ||
+          (ev.territoryId !== undefined && visibleIds.has(ev.territoryId))
+        ) {
+          soundEngine.playSkirmishStart(playerInvolved);
+        }
+      } else if (ev.type === 'skirmish_end' && ev.owner === 0) {
+        soundEngine.playSkirmishEnd(true);
+      } else if (ev.type === 'reinforce' && ev.owner === 0) {
+        soundEngine.playReinforce();
       } else if (ev.type === 'build' && ev.owner === 0) {
-        soundEngine.playBuild(ev.buildingLevel ?? 1);
+        soundEngine.playBuild(ev.building ?? 'barracks', ev.buildingLevel ?? 1);
       } else if (ev.type === 'power' && ev.owner === 0) {
-        soundEngine.playPower();
+        soundEngine.playPower(ev.power ?? 'mobilize');
+      } else if (ev.type === 'supply_set' && ev.owner === 0) {
+        soundEngine.playSupplySet(true);
+      } else if (ev.type === 'supply_clear' && ev.owner === 0) {
+        soundEngine.playSupplySet(false);
       }
     }
   }, []);
@@ -347,16 +381,22 @@ export function useGameController() {
     const next = soundEngine.toggleMute();
     setMuted(next);
     setMasterVolume(soundEngine.getMasterVolume());
+    setMusicVolume(soundEngine.getRawMusicVolume());
+    setSfxVolume(soundEngine.getSfxVolume());
   }, []);
 
   const handleToggleMusic = useCallback(() => {
     const next = soundEngine.toggleMusic();
     setMusicMuted(next);
+    setMusicVolume(soundEngine.getRawMusicVolume());
   }, []);
 
   const handleToggleBattleLog = useCallback(() => {
-    setBattleLogOpen((prev) => !prev);
-    soundEngine.playSelect();
+    setBattleLogOpen((prev) => {
+      const next = !prev;
+      soundEngine.playModalToggle(next);
+      return next;
+    });
   }, []);
 
   const handleCycleSpeed = useCallback(() => {
@@ -365,7 +405,7 @@ export function useGameController() {
     const next = SPEED_STEPS[nextIdx];
     speedRef.current = next;
     setGameSpeed(next);
-    soundEngine.playRatioTick(nextIdx);
+    soundEngine.playSpeedChange(nextIdx);
   }, []);
 
   const handleChangeSendRatio = useCallback(
@@ -419,7 +459,7 @@ export function useGameController() {
       const events: SimEvent[] = [];
       const res = setSupplyRoute(simRef.current, fromId, toId, 0, events);
       if (res.ok) {
-        soundEngine.playSelect();
+        soundEngine.playSupplySet(res.action === 'set');
         recordBattleEvents(events);
         setSupplyMode(false);
         const toName = simRef.current.territories[toId]?.name ?? 'مقصد';
@@ -457,7 +497,7 @@ export function useGameController() {
       clearSupplyRoute(simRef.current, sel.id, 0, events);
       recordBattleEvents(events);
       setSupplyMode(false);
-      soundEngine.playSelect();
+      soundEngine.playSupplySet(false);
       showToast(`خط تأمین «${sel.name}» لغو شد.`, 'info');
       syncHud();
       return;
@@ -653,6 +693,19 @@ export function useGameController() {
     setMuted(soundEngine.isMuted());
   }, []);
 
+  const handleChangeMusicVolume = useCallback((vol: number) => {
+    soundEngine.setMusicVolume(vol);
+    setMusicVolume(soundEngine.getRawMusicVolume());
+    setMusicMuted(soundEngine.isMusicMuted());
+    setMuted(soundEngine.isMuted());
+  }, []);
+
+  const handleChangeSfxVolume = useCallback((vol: number) => {
+    soundEngine.setSfxVolume(vol);
+    setSfxVolume(soundEngine.getSfxVolume());
+    setMuted(soundEngine.isMuted());
+  }, []);
+
   const applyCameraZoom = useCallback(
     (nextZoom: number, clientX?: number, clientY?: number) => {
       const renderer = rendererRef.current;
@@ -675,6 +728,7 @@ export function useGameController() {
       rect.left + rect.width * 0.5,
       rect.top + rect.height * 0.5
     );
+    soundEngine.playZoom('in');
   }, [applyCameraZoom]);
 
   const handleZoomOut = useCallback(() => {
@@ -687,10 +741,12 @@ export function useGameController() {
       rect.left + rect.width * 0.5,
       rect.top + rect.height * 0.5
     );
+    soundEngine.playZoom('out');
   }, [applyCameraZoom]);
 
   const handleResetZoom = useCallback(() => {
     applyCameraZoom(1);
+    soundEngine.playZoom('reset');
   }, [applyCameraZoom]);
 
   const handleCanvasPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -966,7 +1022,7 @@ export function useGameController() {
         lastTapRef.current = { id: clicked.id, time: now };
         selectedIdRef.current = null;
         setSupplyMode(false);
-        soundEngine.playSelect();
+        soundEngine.playDeselect();
         syncHud();
         return;
       }
@@ -1038,7 +1094,7 @@ export function useGameController() {
       if (selectedIdRef.current !== null || supplyModeRef.current) {
         selectedIdRef.current = null;
         setSupplyMode(false);
-        soundEngine.playSelect();
+        soundEngine.playDeselect();
         syncHud();
       }
     },
@@ -1070,8 +1126,11 @@ export function useGameController() {
 
       if (code === 'KeyH' || (e.shiftKey && code === 'Slash')) {
         e.preventDefault();
-        setShortcutsOpen((prev) => !prev);
-        soundEngine.playSelect();
+        setShortcutsOpen((prev) => {
+          const next = !prev;
+          soundEngine.playModalToggle(next);
+          return next;
+        });
         return;
       }
 
@@ -1368,5 +1427,9 @@ export function useGameController() {
     handleResetZoom,
     masterVolume,
     handleChangeVolume,
+    musicVolume,
+    sfxVolume,
+    handleChangeMusicVolume,
+    handleChangeSfxVolume,
   };
 }
